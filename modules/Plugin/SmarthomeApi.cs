@@ -2,12 +2,12 @@ namespace SystemGameManager.Plugin;
 
 class SmarthomeApi
 {
-    private readonly string _apiUrl;
+    private readonly string _baseUrl;
     private readonly string _apiKey;
 
     public SmarthomeApi()
     {
-        _apiUrl = GlobalConfig.Settings.SmarthomeApiConfig.ApiUrl;
+        _baseUrl = GlobalConfig.Settings.SmarthomeApiConfig.BaseUrl;
         _apiKey = GlobalConfig.Settings.SmarthomeApiConfig.ApiKey;
     }
 
@@ -22,7 +22,7 @@ class SmarthomeApi
         HttpClient client = new HttpClient();
         HttpRequestMessage request = new HttpRequestMessage(
             HttpMethod.Get,
-            $"{_apiUrl}/receiveSystemGameManagerData?device_id={publisherUuid}"
+            $"{_baseUrl}/receiveSystemGameManagerData?device_id={publisherUuid}"
         );
         request.Headers.Add("Api-Key", _apiKey);
         var response = await client.SendAsync(request);

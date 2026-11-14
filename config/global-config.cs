@@ -7,7 +7,7 @@ public class AppConfig
 {
     public string AppName { get; set; } = "SystemGameManager";
     public string Version { get; set; } = "0.8.0";
-    public string State { get; set; } = "stable";
+    public string State { get; set; } = "dev";
     public string Environment { get; set; } = "production";
     public string RepositoryUrl { get; set; } = "https://github.com/Bommberk/SystemGameManager";
     public string Author { get; set; } = "Krassheiten";
@@ -31,8 +31,13 @@ public class GameManagerConfig
 
 public class SmarthomeApiConfig
 {
-    public string ApiUrl { get; set; } = "https://api.smarthome.krassheiten.de";
+    public string BaseUrl { get; set; } = "https://api.smarthome.krassheiten.de";
     public string ApiKey { get; set; } = "testtoken123";
+}
+public class SteamGameGridDBConfig
+{
+    public string BaseUrl { get; set; } = "https://www.steamgriddb.com/api/v2/";
+    public string ApiKey { get; set; } = "0987c740f8569a95ebb38473348652e3";
 }
 
 public class SpeechDetectionConfig
