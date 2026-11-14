@@ -83,7 +83,7 @@
         <h2 class="section-title">Spiele <span id="gameAmountAfterFilter"></span></h2>
         <div class="gamelist" id="gamelist">
             <div class="game card content">
-                <img src="${getGameImageUrl(game.GameImage)}" alt="${game.Name} image" onerror="this.src='../assets/images/bild.jpg';" onclick="selectGame('${game.SerializedGameName}')">
+                <img src="${getGameImageUrl(game.GameImage)}" alt="${game.Name} image" onerror="this.src='../assets/images/noimagefound.png';" onclick="selectGame('${game.SerializedGameName}')">
                 <input type="checkbox" name="select${game.SerializedGameName}" class="game-checkbox" data-game-name="${game.SerializedGameName}" onchange="selectGame('${game.SerializedGameName}')">
                 <div class="game-menu">
                     <i class="fa-solid fa-ellipsis-vertical" role="button" onclick="toggleGameMenuPopup('gameMenuPopup-${game.SerializedGameName}')"></i>

@@ -8,7 +8,7 @@ function createGameList(gameArray = null)
         const gameCard = document.createElement("div");
         gameCard.className = "game card";
         gameCard.innerHTML = `
-            <img src="${getGameImageUrl(game.GameImage)}" alt="${game.Name} image" onerror="this.src='../assets/images/bild.jpg';" onclick="selectGame('${game.SerializedGameName}')">
+            <img src="${getGameImageUrl(game.GameImage)}" alt="${game.Name} image" onerror="this.src='../assets/images/noimagefound.png';" onclick="selectGame('${game.SerializedGameName}')">
             <input type="checkbox" name="select${game.SerializedGameName}" class="game-checkbox" data-game-name="${game.SerializedGameName}" onchange="selectGame('${game.SerializedGameName}')" ${selectedGames.has(game.SerializedGameName) ? "checked" : ""}>
             <div class="game-menu">
                 <i class="fa-solid fa-ellipsis-vertical" role="button" onclick="toggleGameMenuPopup('gameMenuPopup-${game.SerializedGameName}')"></i>
@@ -70,7 +70,7 @@ function createGameList(gameArray = null)
 function getGameImageUrl(imagePath)
 {
     if (!imagePath) {
-        return "../assets/images/bild.jpg";
+        return "../assets/images/noimagefound.png";
     }
 
     if (isGameImageUrl(imagePath)) {
