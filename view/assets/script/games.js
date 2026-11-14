@@ -4,6 +4,7 @@ function createGameList(gameArray = null)
     gameList.innerHTML = "";
     (gameArray ?? games).forEach(game => {
         if(game.IsRemovedFromView) return;
+        const hasOwnGameImage = Boolean(game.GameImage) && !isGameImageUrl(game.GameImage);
         const gameCard = document.createElement("div");
         gameCard.className = "game card";
         gameCard.innerHTML = `
@@ -21,6 +22,15 @@ function createGameList(gameArray = null)
                             <i class="fa-solid fa-gear"></i>
                             <span>Bild ändern</span>
                         </li>
+                        ${hasOwnGameImage
+                            ? `<li role="button" onclick="removeGameImage('${game.SerializedGameName}')">
+                                <i class="fa-solid fa-eraser"></i>
+                                <span>Eigenes Bild entfernen</span>
+                            </li>`
+                            : `<li role="button" onclick="findGameImageOnPc('${game.SerializedGameName}')">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <span>Automatische Bildersuche</span>
+                            </li>`}
                         <li role="button" onclick="startOpenWallpaperScreenModal('${game.SerializedGameName}')">
                             <i class="fa-solid fa-display"></i>
                             <span>Wallpaper Bildschirm wählen</span>
@@ -63,11 +73,20 @@ function getGameImageUrl(imagePath)
         return "../assets/images/bild.jpg";
     }
 
+    if (isGameImageUrl(imagePath)) {
+        return imagePath;
+    }
+
     if (/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(imagePath)) {
         return `https://local-image/${encodeURIComponent(imagePath)}`;
     }
 
     return imagePath;
+}
+
+function isGameImageUrl(imagePath)
+{
+    return /^https?:\/\//i.test(imagePath ?? "");
 }
 
 
@@ -249,6 +268,14 @@ function removeGameFromView(gameName)
 function startChangeGameImageProzess(gameName)
 {
     api.changeGameImage(getGameBySerializedName(gameName));
+}
+function removeGameImage(gameName)
+{
+    api.removeGameImage(getGameBySerializedName(gameName));
+}
+function findGameImageOnPc(gameName)
+{
+    api.findGameImageOnPc(getGameBySerializedName(gameName));
 }
 function handleChangedGameImage(gameName, imagePath)
 {

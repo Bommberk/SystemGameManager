@@ -54,6 +54,7 @@ public class AppSettings
     public DatabaseConfig DatabaseConfig { get; set; } = new();
     public GameManagerConfig GameManagerConfig { get; set; } = new();
     public SmarthomeApiConfig SmarthomeApiConfig { get; set; } = new();
+    public SteamGameGridDBConfig SteamGameGridDBConfig { get; set; } = new();
     public SpeechDetectionConfig SpeechDetectionConfig { get; set; } = new();
 }
 

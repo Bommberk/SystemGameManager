@@ -3,8 +3,10 @@ namespace SystemGameManager.Plugin;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using SystemGameManager.Handler;
 
 /// <summary>
 /// Schneidet Wallpaper, die kein 16:9 haben (z.B. über mehrere Bildschirme gestreckte Bilder),
@@ -17,6 +19,19 @@ public static class WallpaperCropper
     private const double TargetAspect = 16.0 / 9.0;
     private const double AspectTolerance = 0.02;
     private const double SpanMatchTolerance = 0.05;
+    private const long MaximumRemoteImageBytes = 30 * 1024 * 1024;
+    private static readonly TimeSpan CacheExpiration = TimeSpan.FromDays(30);
+    private static readonly HttpClient RemoteImageHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(15)
+    };
+    private static readonly object RemoteImageCacheLock = new();
+
+    public static bool IsRemoteImageUrl(string? value)
+    {
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
 
     public static bool IsSupportedImage(string? path)
     {
@@ -66,6 +81,100 @@ public static class WallpaperCropper
             // Z.B. webp, das System.Drawing nicht lesen kann: dann das Original verwenden.
             mlog($"Could not crop wallpaper '{path}': {ex.Message}");
             return path;
+        }
+    }
+
+    public static string CacheRemoteImage(string remoteUrl)
+    {
+        if (!Uri.TryCreate(remoteUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !IsSteamGridDBImageUri(uri))
+        {
+            throw new InvalidOperationException("Only HTTPS SteamGridDB image URLs can be cached as wallpapers.");
+        }
+
+        lock (RemoteImageCacheLock)
+        {
+            var cacheFolder = GetCacheFolder();
+            Directory.CreateDirectory(cacheFolder);
+
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
+            var cachedPath = Directory.EnumerateFiles(cacheFolder, $"remote-{hash}.*")
+                .FirstOrDefault(path => SupportedExtensions.Contains(
+                    Path.GetExtension(path),
+                    StringComparer.OrdinalIgnoreCase));
+            if (cachedPath is not null)
+            {
+                File.SetLastWriteTimeUtc(cachedPath, DateTime.UtcNow);
+                return cachedPath;
+            }
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var response = RemoteImageHttpClient
+                .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                .GetAwaiter()
+                .GetResult();
+            response.EnsureSuccessStatusCode();
+
+            var contentType = response.Content.Headers.ContentType?.MediaType;
+            if (contentType is not null && !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("SteamGridDB returned content that is not an image.");
+
+            if (response.Content.Headers.ContentLength is long contentLength
+                && contentLength > MaximumRemoteImageBytes)
+                throw new InvalidDataException("SteamGridDB wallpaper image exceeds the cache size limit.");
+
+            var extension = GetRemoteImageExtension(uri, contentType);
+            var destinationPath = Path.Combine(cacheFolder, $"remote-{hash}{extension}");
+            var temporaryPath = destinationPath + ".tmp";
+
+            try
+            {
+                using var source = response.Content.ReadAsStream();
+                using (var destination = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    var buffer = new byte[81920];
+                    long totalBytes = 0;
+                    int bytesRead;
+                    while ((bytesRead = source
+                        .ReadAsync(buffer.AsMemory(), timeout.Token)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult()) > 0)
+                    {
+                        totalBytes += bytesRead;
+                        if (totalBytes > MaximumRemoteImageBytes)
+                            throw new InvalidDataException("SteamGridDB wallpaper image exceeds the cache size limit.");
+
+                        destination.Write(buffer, 0, bytesRead);
+                    }
+
+                    if (totalBytes == 0)
+                        throw new InvalidDataException("SteamGridDB returned an empty wallpaper image.");
+                }
+
+                File.Move(temporaryPath, destinationPath, true);
+                return destinationPath;
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+        }
+    }
+
+    public static void CleanupExpiredCache()
+    {
+        var cacheFolder = GetCacheFolder();
+        if (!Directory.Exists(cacheFolder))
+            return;
+
+        var expiration = DateTime.UtcNow - CacheExpiration;
+        foreach (var filePath in Directory.EnumerateFiles(cacheFolder))
+        {
+            if (File.GetLastWriteTimeUtc(filePath) < expiration)
+                File.Delete(filePath);
         }
     }
 
@@ -140,11 +249,47 @@ public static class WallpaperCropper
 
     private static string GetCachePath(string path, int monitorNumber, Rectangle rect)
     {
-        var cacheFolder = Path.Combine(GetAppdataPath(), "wallpaper-cache");
+        var cacheFolder = GetCacheFolder();
         Directory.CreateDirectory(cacheFolder);
 
         var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{monitorNumber}|{rect}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24];
         return Path.Combine(cacheFolder, $"{hash}.png");
+    }
+
+    private static string GetCacheFolder()
+    {
+        return Path.Combine(GetAppdataPath(), "wallpaper-cache");
+    }
+
+    private static bool IsSteamGridDBImageUri(Uri uri)
+    {
+        var host = uri.Host;
+        return host.Equals("steamgriddb.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".steamgriddb.com", StringComparison.OrdinalIgnoreCase)
+            || (host.Equals("s3.amazonaws.com", StringComparison.OrdinalIgnoreCase)
+                && uri.AbsolutePath.StartsWith("/steamgriddb/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string GetRemoteImageExtension(Uri uri, string? contentType)
+    {
+        var extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
+        if (!SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            extension = contentType?.ToLowerInvariant() switch
+            {
+                "image/jpeg" => ".jpg",
+                "image/png" => ".png",
+                "image/webp" => ".webp",
+                "image/gif" => ".gif",
+                "image/bmp" or "image/x-ms-bmp" => ".bmp",
+                _ => string.Empty
+            };
+        }
+
+        if (!SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidDataException("SteamGridDB returned an unsupported image format.");
+
+        return extension;
     }
 }

@@ -72,6 +72,18 @@ const api = {
             data: game
         });
     },
+    removeGameImage(game){
+        window.chrome.webview.postMessage({
+            action: "removeGameImage",
+            data: game
+        });
+    },
+    findGameImageOnPc(game){
+        window.chrome.webview.postMessage({
+            action: "findGameImageOnPc",
+            data: game
+        });
+    },
     removeGameFromView(game){
         window.chrome.webview.postMessage({
             action: "removeGameFromView",
@@ -181,6 +193,9 @@ window.apiResponse = function (response) {
                 break;
             case "gameImageChanged":
                 handleChangedGameImage(response.data.SerializedGameName, response.data.GameImage);
+                break;
+            case "gameImageNotFound":
+                alert(`Kein passendes Bild für "${response.data.GameName}" im Pictures-Ordner gefunden.`);
                 break;
             case "getScreens":
                 handleScreens(response.data);

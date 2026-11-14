@@ -45,8 +45,15 @@ class GameAudioMonitoringService
                 {
                     SetAudioWhenGameStarts(runningGame);
                 }
-                livelyWallpaper.SetWallpaperForRunningGame(runningGame, runningGame?.GameImage);
+                var gameWallpaper = runningGame?.GameImage;
+                if (!string.IsNullOrWhiteSpace(gameWallpaper)
+                    && !File.Exists(gameWallpaper)
+                    && !WallpaperCropper.IsRemoteImageUrl(gameWallpaper))
+                {
+                    gameWallpaper = null;
+                }
                 audioManagerController.StartCaptureMonitoring(runningGame?.ProzessName);
+                livelyWallpaper.SetWallpaperForRunningGame(runningGame, gameWallpaper);
             }
             catch
             {

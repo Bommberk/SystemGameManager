@@ -1,6 +1,7 @@
 namespace SystemGameManager.Games.Service;
 
 using SystemGameManager.Games.Entity;
+using SystemGameManager.Handler;
 using Microsoft.Win32;
 using System.Text.Json;
 using Windows.Management.Deployment;
@@ -19,8 +20,8 @@ class GameService
                                        .ToArray();
                                        
         Game.InstalledGames = allGames;
-        SetGamesImage();
         ApplySavedSettings();
+        SetGamesImage();
         Game.SaveGames();
     }
 
@@ -244,53 +245,76 @@ class GameService
 
     private static void SetGamesImage()
     {
-        string userName = Environment.UserName;
-        string imagesFolder = Path.Combine(@"C:\Users", userName, "Pictures");
-        if (!Directory.Exists(imagesFolder))
-            return;
+        var steamGridDBService = new SteamGridDBService();
 
-        // Search recursively for image files in the Pictures folder
         foreach (Game game in Game.InstalledGames ?? Array.Empty<Game>())
         {
-            // Skip if the game already has an image
-            if (!string.IsNullOrEmpty(game.GameImage) && File.Exists(game.GameImage))
+            if (IsWebUrl(game.GameImage) || (!string.IsNullOrEmpty(game.GameImage) && File.Exists(game.GameImage)))
                 continue;
 
-            // Entfernt alle Sonderzeichen aus einem String (behält nur Buchstaben, Ziffern, Leerzeichen, Bindestrich, Unterstrich)
-            static string StripSpecialChars(string s) =>
-                new string(s.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_').ToArray());
-
-            // Erzeuge verschiedene Varianten des Spielnamens (ohne Sonderzeichen)
-            var cleanName = StripSpecialChars(game.Name);
-            var nameVariants = new[]
+            string? foundImage = FindGameImageInPictures(game.Name);
+            if (foundImage != null)
             {
-                cleanName,
-                cleanName.Replace(" ", "-"),
-                cleanName.Replace(" ", "_")
-            };
+                game.GameImage = foundImage;
+                continue;
+            }
 
-            // Suche alle Bilddateien im Pictures-Ordner (rekursiv)
-            var imageFiles = Directory.GetFiles(imagesFolder, "*.*", SearchOption.AllDirectories)
-                .Where(file => file.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
-                            || file.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                            || file.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase));
+            try
+            {
+                game.GameImage = steamGridDBService.GetGameGridImageUrlAsync(game.Name).GetAwaiter().GetResult();
+            }
+            catch (Exception exception) when (
+                exception is HttpRequestException
+                    or TaskCanceledException
+                    or JsonException
+                    or UriFormatException
+                    or InvalidOperationException
+                    or IOException)
+            {
+                ErrorHandler.Log(
+                    new HttpRequestException($"SteamGridDB image lookup failed for '{game.Name}'.", exception),
+                    ErrorSeverity.Warning);
+            }
+        }
+    }
 
-            // Vergleiche Dateinamen (ohne Erweiterung, ohne Sonderzeichen) mit den Varianten, case-insensitive
-            var foundImage = imageFiles.FirstOrDefault(file =>
+    public static string? FindGameImageInPictures(string gameName)
+    {
+        string imagesFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Pictures");
+        if (!Directory.Exists(imagesFolder))
+            return null;
+
+        static string StripSpecialChars(string value) =>
+            new(value.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_').ToArray());
+
+        string cleanName = StripSpecialChars(gameName);
+        var nameVariants = new[]
+        {
+            cleanName,
+            cleanName.Replace(" ", "-"),
+            cleanName.Replace(" ", "_")
+        };
+
+        return Directory.GetFiles(imagesFolder, "*.*", SearchOption.AllDirectories)
+            .Where(file => file.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+                        || file.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                        || file.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault(file =>
                 nameVariants.Any(variant =>
                     string.Equals(
                         StripSpecialChars(Path.GetFileNameWithoutExtension(file)),
                         variant,
                         StringComparison.OrdinalIgnoreCase)));
-
-            if (foundImage != null)
-            {
-                game.GameImage = foundImage;
-            }
-        }
     }
 
-    
+    private static bool IsWebUrl(string? value)
+    {
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
+
     /// <summary>
     /// Wendet gespeicherte Einstellungen auf die installierten Spiele an.
     /// Liest die Spieleinstellungen aus der Datenbank und übernimmt die benutzerdefinierten

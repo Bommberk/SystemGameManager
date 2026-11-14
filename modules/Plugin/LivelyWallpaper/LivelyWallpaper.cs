@@ -1,5 +1,6 @@
 using SystemGameManager.Games.Entity;
 using System.Diagnostics;
+using SystemGameManager.Handler;
 using UserEntity = SystemGameManager.User.Entity.User;
 
 namespace SystemGameManager.Plugin;
@@ -42,6 +43,14 @@ class LivelyWallpaper
     {
         // Das Windows-Wallpaper wird beim Start gemerkt, bevor ein Spiel-Wallpaper gesetzt wird.
         WindowsWallpaperService.CaptureStartupWallpaper();
+        try
+        {
+            WallpaperCropper.CleanupExpiredCache();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorHandler.Log(exception, ErrorSeverity.Warning);
+        }
     }
 
     public void SetWallpaperForRunningGame(Game? game, string? gameWallpaper = null)
@@ -170,8 +179,31 @@ class LivelyWallpaper
 
         var monitorNumber = lastAppliedMonitorNumber;
 
-        if (monitorNumber < 1 || !File.Exists(path))
+        if (monitorNumber < 1)
             return true;
+
+        if (!File.Exists(path))
+        {
+            if (!WallpaperCropper.IsRemoteImageUrl(path))
+                return false;
+
+            try
+            {
+                path = WallpaperCropper.CacheRemoteImage(path);
+            }
+            catch (Exception exception) when (
+                exception is HttpRequestException
+                    or TaskCanceledException
+                    or IOException
+                    or InvalidOperationException
+                    or UriFormatException)
+            {
+                ErrorHandler.Log(
+                    new HttpRequestException("Could not cache the remote game wallpaper.", exception),
+                    ErrorSeverity.Warning);
+                return false;
+            }
+        }
 
         var wallpaperFile = WallpaperCropper.PrepareForMonitor(path, monitorNumber);
 

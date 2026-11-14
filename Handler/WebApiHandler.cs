@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Web.WebView2.WinForms;
 using SystemGameManager.Games.Entity;
+using SystemGameManager.Games.Service;
 using SystemGameManager.AudioManager.Service;
 using SystemGameManager.Plugin;
 using SystemGameManager.Plugin.HotKeys;
@@ -32,6 +33,14 @@ public static class WebApiHandler
                 if(request.Action == "changeGameImage")
                 {
                     await ChangeGameImage(request, web);
+                }
+                else if (request.Action == "removeGameImage")
+                {
+                    await RemoveGameImage(request, web);
+                }
+                else if (request.Action == "findGameImageOnPc")
+                {
+                    await FindGameImageOnPc(request, web);
                 }else if(request.Action == "removeGameFromView")
                 {
                     await RemoveGameFromView(request);
@@ -197,6 +206,87 @@ public static class WebApiHandler
             ErrorHandler.Handle(ex, ErrorSeverity.Error);
         }
     }
+
+    private static async Task RemoveGameImage(ApiRequest request, WebView2 web)
+    {
+        if (request.Data is null)
+        {
+            ErrorHandler.Handle(new InvalidOperationException("No game data provided for removing its image."), ErrorSeverity.Error);
+            return;
+        }
+
+        Game? game = JsonSerializer.Deserialize<Game>(request.Data.ToString() ?? "{}");
+        if (game is null)
+        {
+            ErrorHandler.Handle(new InvalidOperationException("Game data could not be read for removing its image."), ErrorSeverity.Error);
+            return;
+        }
+
+        try
+        {
+            game.GameImage = await new SteamGridDBService().GetGameGridImageUrlAsync(game.Name);
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException
+                or TaskCanceledException
+                or System.Text.Json.JsonException
+                or UriFormatException
+                or InvalidOperationException
+                or IOException)
+        {
+            game.GameImage = null;
+            ErrorHandler.Log(
+                new HttpRequestException($"SteamGridDB fallback lookup failed for '{game.Name}' after removing its custom image.", exception),
+                ErrorSeverity.Warning);
+        }
+
+        Game.UpdateGame(game);
+        await Send(web, "gameImageChanged", new
+        {
+            SerializedGameName = game.SerializedGameName,
+            GameImage = game.GameImage
+        });
+    }
+
+    private static async Task FindGameImageOnPc(ApiRequest request, WebView2 web)
+    {
+        if (request.Data is null)
+        {
+            ErrorHandler.Handle(new InvalidOperationException("No game data provided for finding an image."), ErrorSeverity.Error);
+            return;
+        }
+
+        Game? game = JsonSerializer.Deserialize<Game>(request.Data.ToString() ?? "{}");
+        if (game is null)
+        {
+            ErrorHandler.Handle(new InvalidOperationException("Game data could not be read for finding an image."), ErrorSeverity.Error);
+            return;
+        }
+
+        try
+        {
+            string? imagePath = GameService.FindGameImageInPictures(game.Name);
+            if (imagePath is null)
+            {
+                await Send(web, "gameImageNotFound", new { GameName = game.Name });
+                return;
+            }
+
+            game.GameImage = imagePath;
+            Game.UpdateGame(game);
+            _ = Task.Run(() => LivelyWallpaper.Instance.ApplyNow(game));
+            await Send(web, "gameImageChanged", new
+            {
+                SerializedGameName = game.SerializedGameName,
+                GameImage = game.GameImage
+            });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorHandler.Handle(exception, ErrorSeverity.Error);
+        }
+    }
+
     private static async Task RemoveGameFromView(ApiRequest request)
     {
         Game game = JsonSerializer.Deserialize<Game>(request.Data?.ToString() ?? "{}");
