@@ -23,6 +23,7 @@ System & Game Manager is a Windows desktop app for managing installed games, gam
 ### 4) Configure hotkeys
 - Create audio modes with music/game volume, output device, description, and a key combination.
 - Use a hotkey globally or associate it with a game.
+- Capture keyboard keys and HID buttons, including macro keys reported by compatible HID devices.
 
 ### 5) Set user preferences
 - Change the app theme using the existing Dark, Light, Red, Pink, and Yellow settings.

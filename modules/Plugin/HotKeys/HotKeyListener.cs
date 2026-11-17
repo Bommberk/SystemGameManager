@@ -1,11 +1,12 @@
 namespace SystemGameManager.Plugin.HotKeys;
 
-using System.Diagnostics;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using SystemGameManager.AudioManager.Service;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Games.Service;
+using SystemGameManager.Handler;
 
 /// <summary>
 /// Global low-level keyboard hook. Keys are identified by their hardware scan code (plus extended flag),
@@ -23,17 +24,42 @@ static class HotKeyListener
     private const int EXTENDED_FLAG = 0x100;
     private const int VIRTUAL_KEY_FLAG = 0x10000;
     private const int HID_USAGE_FLAG = 0x20000;
+    private const int HID_PAGED_USAGE_FLAG = int.MinValue;
     private const int WM_INPUT = 0x00FF;
     private const uint RID_INPUT = 0x10000003;
     private const uint RIM_TYPEHID = 2;
     private const uint RIDEV_INPUTSINK = 0x100;
     private const uint RIDEV_PAGEONLY = 0x20;
     private const uint RIDI_DEVICEINFO = 0x2000000B;
+    private const uint RIDI_PREPARSEDDATA = 0x20000005;
+    private const int HIDP_STATUS_SUCCESS = 0x110000;
+    private const int HIDP_STATUS_INCOMPATIBLE_REPORT_ID = unchecked((int)0xC011000A);
+    private const int CAPTURE_TIMEOUT_MS = 1200;
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint GetRawInputDeviceList(IntPtr list, ref uint count, uint size);
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint GetRawInputDeviceInfo(IntPtr device, uint command, IntPtr data, ref uint size);
+    [DllImport("hid.dll")]
+    private static extern int HidP_GetCaps(byte[] preparsedData, out HidCaps capabilities);
+    [DllImport("hid.dll")]
+    private static extern uint HidP_MaxUsageListLength(int reportType, ushort usagePage, byte[] preparsedData);
+    [DllImport("hid.dll")]
+    private static extern int HidP_GetUsagesEx(int reportType, ushort linkCollection, [Out] HidUsageAndPage[] usages,
+        ref uint usageLength, byte[] preparsedData, byte[] report, uint reportLength);
+
+    [StructLayout(LayoutKind.Explicit, Size = 64)]
+    private struct HidCaps
+    {
+        [FieldOffset(46)] public ushort NumberInputButtonCaps;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HidUsageAndPage
+    {
+        public ushort Usage;
+        public ushort UsagePage;
+    }
 
     private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
@@ -57,6 +83,8 @@ static class HotKeyListener
     private static extern IntPtr GetModuleHandle(string? lpModuleName);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetKeyNameText(int lParam, StringBuilder lpString, int nSize);
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint code, uint mapType);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RAWINPUTDEVICE
@@ -78,7 +106,16 @@ static class HotKeyListener
     /// </summary>
     private sealed class RawInputWindow : NativeWindow
     {
-        private readonly Dictionary<IntPtr, int> lastUsage = new();
+        private readonly Dictionary<IntPtr, HidButtonDevice?> hidButtonDevices = new();
+
+        private sealed class HidButtonDevice
+        {
+            public required byte[] PreparsedData { get; init; }
+            public required int MaxUsages { get; init; }
+            public Dictionary<byte, HashSet<int>> PressedByReport { get; } = new();
+            public Dictionary<byte, long> PressedAt { get; } = new();
+            public HashSet<byte> ReportsWithRelease { get; } = new();
+        }
 
         public RawInputWindow()
         {
@@ -196,11 +233,18 @@ static class HotKeyListener
                     var keyFlags = Marshal.ReadInt16(buffer, (int)headerSize + 2) & 0xFFFF;
                     var vKey = Marshal.ReadInt16(buffer, (int)headerSize + 6) & 0xFFFF;
 
-                    // Keys the low-level hook can't see (no scan code or the 0xFF placeholder vk) are treated as momentary presses
-                    if ((keyFlags & 1) == 0 && (makeCode == 0 || vKey is 0xFF or 0))
+                    if (vKey is 0xFF or 0)
                     {
-                        OnMomentaryPress(VIRTUAL_KEY_FLAG | 0x8000 | makeCode);
+                        if ((keyFlags & 1) == 0)
+                            OnMomentaryPress(VIRTUAL_KEY_FLAG | 0x8000 | makeCode);
+                        return;
                     }
+
+                    var id = makeCode == 0
+                        ? VIRTUAL_KEY_FLAG | vKey
+                        : makeCode | ((keyFlags & 0x02) != 0 ? EXTENDED_FLAG : 0);
+                    if ((keyFlags & 1) != 0) OnKeyUp(id, rawInputPressedKeys);
+                    else OnKeyDown(id, rawInputPressedKeys);
                     return;
                 }
                 if (header.dwType != RIM_TYPEHID) return;
@@ -210,38 +254,150 @@ static class HotKeyListener
                 if (hidSize < 2 || count < 1) return;
 
                 var dataOffset = (int)headerSize + 8;
-                var report = new byte[hidSize];
-                Marshal.Copy(buffer + dataOffset, report, 0, hidSize);
-
-                // consumer report = [report id, usage low, usage high]; otherwise the payload is hashed into a stable id.
-                // An all-zero payload means released.
-                int usage;
-                if (hidSize == 3)
+                if ((long)dataOffset + (long)hidSize * count > size)
                 {
-                    usage = report[1] | (report[2] << 8);
-                }
-                else
-                {
-                    var hash = 17;
-                    var hasData = false;
-                    for (var i = 1; i < report.Length; i++)
-                    {
-                        if (report[i] != 0) hasData = true;
-                        hash = unchecked(hash * 31 + report[i]);
-                    }
-                    usage = hasData ? ((hash ^ (report[0] << 8)) & 0xFFFF) | 1 : 0;
+                    mlog("HotKeys: invalid HID report size.");
+                    return;
                 }
 
-                if (usage != 0)
+                for (var i = 0; i < count; i++)
                 {
-                    if (lastUsage.TryGetValue(header.hDevice, out var held) && held == usage) return;
-                    lastUsage[header.hDevice] = usage;
-                    OnMomentaryPress(HID_USAGE_FLAG | usage);
+                    var inputReport = new byte[hidSize];
+                    Marshal.Copy(buffer + dataOffset + i * hidSize, inputReport, 0, hidSize);
+                    HandleHidReport(header.hDevice, inputReport);
                 }
-                else
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        private void HandleHidReport(IntPtr device, byte[] report)
+        {
+            if (!hidButtonDevices.TryGetValue(device, out var inputDevice))
+            {
+                inputDevice = CreateHidButtonDevice(device);
+                hidButtonDevices.Add(device, inputDevice);
+            }
+            if (inputDevice is null) return;
+
+            var usages = new HidUsageAndPage[inputDevice.MaxUsages];
+            uint usageCount = (uint)usages.Length;
+            var status = HidP_GetUsagesEx(0, 0, usages, ref usageCount, inputDevice.PreparsedData, report, (uint)report.Length);
+            if (status == HIDP_STATUS_INCOMPATIBLE_REPORT_ID) return;
+            if (status != HIDP_STATUS_SUCCESS)
+            {
+                hidButtonDevices[device] = null;
+                ErrorHandler.Handle(new InvalidOperationException($"HotKeys: HID button report parsing failed (0x{status:X8})."), ErrorSeverity.Warning, showDialog: false);
+                return;
+            }
+
+            var pressed = usages.Take((int)usageCount)
+                .Where(item => item.Usage != 0)
+                // Preserve existing consumer-control key IDs; include the page for other standard HID buttons.
+                .Select(item => item.UsagePage == 0x0C || item.UsagePage >= 0x8000
+                    ? HID_USAGE_FLAG | item.Usage
+                    : HID_PAGED_USAGE_FLAG | (item.UsagePage << 16) | item.Usage)
+                .ToHashSet();
+            if (pressed.Count == 0 && report.Length != 3 && GetLegacyHidKey(report) is int legacyKey)
+                pressed.Add(legacyKey);
+
+            inputDevice.PressedByReport.TryGetValue(report[0], out var previous);
+            if (previous is not null && previous.Count > 0 && pressed.Count == 0)
+                inputDevice.ReportsWithRelease.Add(report[0]);
+            if (pressed.Count > 0 && (previous is null || !previous.SetEquals(pressed)))
+                inputDevice.PressedAt[report[0]] = Environment.TickCount64;
+            inputDevice.PressedByReport[report[0]] = pressed;
+
+            foreach (var id in pressed)
+            {
+                if (previous is not null && previous.Contains(id)) continue;
+                OnMomentaryPress(id);
+            }
+            if (isCapturing && pressedKeys.Count == 0 && previous is not null &&
+                previous.Except(pressed).Any(capturedKeys.Contains) && !HasCapturedKeysPressed())
+            {
+                FinishCapture();
+            }
+        }
+
+        public bool HasCapturedKeysPressed() => hidButtonDevices.Values
+            .OfType<HidButtonDevice>()
+            .Any(device => device.PressedByReport.Values.Any(keys => keys.Overlaps(capturedKeys)));
+
+        public void AddPressedKeys(HashSet<int> keys, int triggeringId)
+        {
+            var relatedKeys = HotKey.GetCachedHotKeys()
+                .Select(hotKey => hotKey.GetKeySet())
+                .Where(hotKeyKeys => hotKeyKeys.Contains(triggeringId))
+                .SelectMany(hotKeyKeys => hotKeyKeys)
+                .ToHashSet();
+            var now = Environment.TickCount64;
+            foreach (var device in hidButtonDevices.Values.OfType<HidButtonDevice>())
+            {
+                foreach (var entry in device.PressedByReport)
                 {
-                    lastUsage.Remove(header.hDevice);
+                    if (!device.ReportsWithRelease.Contains(entry.Key) &&
+                        (!device.PressedAt.TryGetValue(entry.Key, out var pressedAt) || now - pressedAt >= CAPTURE_TIMEOUT_MS))
+                        continue;
+                    keys.UnionWith(entry.Value.Where(relatedKeys.Contains));
                 }
+            }
+        }
+
+        private static int? GetLegacyHidKey(byte[] report)
+        {
+            var hash = 17;
+            var hasData = false;
+            for (var i = 1; i < report.Length; i++)
+            {
+                if (report[i] != 0) hasData = true;
+                hash = unchecked(hash * 31 + report[i]);
+            }
+            return hasData ? HID_USAGE_FLAG | (((hash ^ (report[0] << 8)) & 0xFFFF) | 1) : null;
+        }
+
+        private HidButtonDevice? CreateHidButtonDevice(IntPtr device)
+        {
+            uint size = 0;
+            if (GetRawInputDeviceInfo(device, RIDI_PREPARSEDDATA, IntPtr.Zero, ref size) == uint.MaxValue || size == 0)
+            {
+                var errorCode = Marshal.GetLastWin32Error();
+                ErrorHandler.Handle(new Win32Exception(errorCode, $"HotKeys: could not read HID preparsed data size (Win32 {errorCode})."), ErrorSeverity.Warning, showDialog: false);
+                return null;
+            }
+
+            var buffer = Marshal.AllocHGlobal(checked((int)size));
+            try
+            {
+                if (GetRawInputDeviceInfo(device, RIDI_PREPARSEDDATA, buffer, ref size) == uint.MaxValue)
+                {
+                    var errorCode = Marshal.GetLastWin32Error();
+                    ErrorHandler.Handle(new Win32Exception(errorCode, $"HotKeys: could not read HID preparsed data (Win32 {errorCode})."), ErrorSeverity.Warning, showDialog: false);
+                    return null;
+                }
+                var data = new byte[checked((int)size)];
+                Marshal.Copy(buffer, data, 0, data.Length);
+                var status = HidP_GetCaps(data, out var caps);
+                if (status != HIDP_STATUS_SUCCESS)
+                {
+                    ErrorHandler.Handle(new InvalidOperationException($"HotKeys: could not read HID capabilities (0x{status:X8})."), ErrorSeverity.Warning, showDialog: false);
+                    return null;
+                }
+                if (caps.NumberInputButtonCaps == 0) return null;
+
+                var maxUsages = HidP_MaxUsageListLength(0, 0, data);
+                if (maxUsages == 0)
+                {
+                    ErrorHandler.Handle(new InvalidOperationException("HotKeys: HID device reported buttons but no usage list capacity."), ErrorSeverity.Warning, showDialog: false);
+                    return null;
+                }
+                return new HidButtonDevice
+                {
+                    PreparsedData = data,
+                    MaxUsages = checked((int)maxUsages)
+                };
             }
             finally
             {
@@ -262,11 +418,12 @@ static class HotKeyListener
     private static RawInputWindow? rawInputWindow;
     private static readonly LowLevelKeyboardProc hookProc = HookCallback;
     private static readonly HashSet<int> pressedKeys = new();
+    private static readonly HashSet<int> hookPressedKeys = new();
+    private static readonly HashSet<int> rawInputPressedKeys = new();
     private static readonly HashSet<int> capturedKeys = new();
     private static IntPtr hookHandle = IntPtr.Zero;
     private static bool isCapturing;
-    private static System.Threading.Timer? captureTimeout;
-    private static SynchronizationContext uiContext = new();
+    private static System.Windows.Forms.Timer? captureTimeout;
 
     /// <summary>Raised on the hook thread once a captured combination was released.</summary>
     public static event Action<string>? KeysCaptured;
@@ -275,18 +432,21 @@ static class HotKeyListener
     {
         if (hookHandle != IntPtr.Zero) return;
 
-        uiContext = SynchronizationContext.Current ?? uiContext;
         Task.Run(() => HotKey.GetCachedHotKeys());
         rawInputWindow ??= new RawInputWindow();
         hookHandle = SetWindowsHookEx(WH_KEYBOARD_LL, hookProc, GetModuleHandle(null), 0);
         if (hookHandle == IntPtr.Zero)
         {
-            mlog("HotKeys: keyboard hook could not be installed.");
+            var errorCode = Marshal.GetLastWin32Error();
+            var message = new Win32Exception(errorCode).Message;
+            var exception = new Win32Exception(errorCode, $"HotKeys: keyboard hook could not be installed (Win32 {errorCode}: {message}).");
+            ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
         }
     }
 
     public static void Stop()
     {
+        CancelCapture();
         rawInputWindow?.DestroyHandle();
         rawInputWindow = null;
         if (hookHandle == IntPtr.Zero) return;
@@ -296,12 +456,7 @@ static class HotKeyListener
 
     public static void StartCapture()
     {
-        // Dispose any leftover timer from a previous, never-finished capture so it can't
-        // cut the new capture short (or leave isCapturing stuck) once it fires.
-        captureTimeout?.Dispose();
-        captureTimeout = null;
-        pressedKeys.Clear();
-        capturedKeys.Clear();
+        CancelCapture();
         isCapturing = true;
     }
 
@@ -312,6 +467,8 @@ static class HotKeyListener
         captureTimeout = null;
         isCapturing = false;
         pressedKeys.Clear();
+        hookPressedKeys.Clear();
+        rawInputPressedKeys.Clear();
         capturedKeys.Clear();
     }
 
@@ -323,20 +480,54 @@ static class HotKeyListener
 
     private static string GetKeyName(int id)
     {
+        if (id < 0)
+        {
+            return $"HID 0x{(id >> 16) & 0x7FFF:X}:0x{id & 0xFFFF:X}";
+        }
+
         if ((id & HID_USAGE_FLAG) != 0)
         {
-            return $"Media/HID 0x{id & 0xFFFF:X}";
+            return (id & 0xFFFF) switch
+            {
+                0xB5 => "Next track",
+                0xB6 => "Previous track",
+                0xB7 => "Stop",
+                0xCD => "Play/Pause",
+                0xE2 => "Mute",
+                0xE9 => "Volume up",
+                0xEA => "Volume down",
+                _ => $"Media/HID 0x{id & 0xFFFF:X}"
+            };
         }
 
         if ((id & VIRTUAL_KEY_FLAG) != 0)
         {
-            return $"Key 0x{id & 0xFFFF:X2}";
+            return GetMediaKeyName((uint)(id & 0xFFFF)) ?? $"Key 0x{id & 0xFFFF:X2}";
+        }
+
+        if ((id & EXTENDED_FLAG) != 0)
+        {
+            var virtualKey = MapVirtualKey((uint)(0xE000 | (id & 0xFF)), 3);
+            var mediaName = GetMediaKeyName(virtualKey);
+            if (mediaName is not null) return mediaName;
         }
 
         var lParam = ((id & 0xFF) << 16) | ((id & EXTENDED_FLAG) != 0 ? 1 << 24 : 0);
         var builder = new StringBuilder(64);
         return GetKeyNameText(lParam, builder, builder.Capacity) > 0 ? builder.ToString() : $"Scan 0x{id:X}";
     }
+
+    private static string? GetMediaKeyName(uint virtualKey) => virtualKey switch
+    {
+        0xAD => "Mute",
+        0xAE => "Volume down",
+        0xAF => "Volume up",
+        0xB0 => "Next track",
+        0xB1 => "Previous track",
+        0xB2 => "Stop",
+        0xB3 => "Play/Pause",
+        _ => null
+    };
 
     private static IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
@@ -345,11 +536,10 @@ static class HotKeyListener
             try
             {
                 var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-                                // Macro keys are usually sent as injected events by the keyboard driver, so they must not be filtered out
                 var message = wParam.ToInt32();
                 var id = GetKeyId(info);
-                if (message is WM_KEYDOWN or WM_SYSKEYDOWN) OnKeyDown(id);
-                else if (message is WM_KEYUP or WM_SYSKEYUP) OnKeyUp(id);
+                if (message is WM_KEYDOWN or WM_SYSKEYDOWN) OnKeyDown(id, hookPressedKeys);
+                else if (message is WM_KEYUP or WM_SYSKEYUP) OnKeyUp(id, hookPressedKeys);
             }
             catch (Exception ex)
             {
@@ -370,9 +560,9 @@ static class HotKeyListener
         return (int)info.scanCode | ((info.flags & LLKHF_EXTENDED) != 0 ? EXTENDED_FLAG : 0);
     }
 
-    private static void OnKeyDown(int id)
+    private static void OnKeyDown(int id, HashSet<int> sourcePressedKeys)
     {
-        if (!pressedKeys.Add(id)) return; // auto-repeat
+        if (!sourcePressedKeys.Add(id) || !pressedKeys.Add(id)) return; // duplicate source event or auto-repeat
 
         if (isCapturing)
         {
@@ -381,8 +571,9 @@ static class HotKeyListener
             return;
         }
 
-        var pressed = pressedKeys.ToHashSet();
         if (!IsRegisteredKey(id)) return;
+        var pressed = pressedKeys.ToHashSet();
+        rawInputWindow?.AddPressedKeys(pressed, id);
         Task.Run(() => TriggerMatchingHotKeys(pressed));
     }
 
@@ -390,11 +581,13 @@ static class HotKeyListener
     private static bool IsRegisteredKey(int id) =>
         HotKey.GetCachedHotKeys().Any(hotKey => hotKey.GetKeySet().Contains(id));
 
-    private static void OnKeyUp(int id)
+    private static void OnKeyUp(int id, HashSet<int> sourcePressedKeys)
     {
+        if (!sourcePressedKeys.Remove(id)) return;
+        if (hookPressedKeys.Contains(id) || rawInputPressedKeys.Contains(id)) return;
         pressedKeys.Remove(id);
 
-        if (isCapturing && pressedKeys.Count == 0)
+        if (isCapturing && pressedKeys.Count == 0 && rawInputWindow?.HasCapturedKeysPressed() != true)
         {
             FinishCapture();
         }
@@ -415,16 +608,25 @@ static class HotKeyListener
 
         var pressed = new HashSet<int>(pressedKeys) { id };
         if (!IsRegisteredKey(id)) return;
+        rawInputWindow?.AddPressedKeys(pressed, id);
         Task.Run(() => TriggerMatchingHotKeys(pressed));
     }
 
     private static void RestartCaptureTimeout()
     {
-        captureTimeout?.Dispose();
-        captureTimeout = new System.Threading.Timer(_ => uiContext.Post(__ =>
+        if (captureTimeout is null)
         {
-            if (isCapturing) FinishCapture();
-        }, null), null, 1200, Timeout.Infinite);
+            captureTimeout = new System.Windows.Forms.Timer { Interval = CAPTURE_TIMEOUT_MS };
+            captureTimeout.Tick += (_, _) =>
+            {
+                if (isCapturing) FinishCapture();
+            };
+        }
+        else
+        {
+            captureTimeout.Stop();
+        }
+        captureTimeout.Start();
     }
 
     private static void FinishCapture()

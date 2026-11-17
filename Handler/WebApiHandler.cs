@@ -409,10 +409,16 @@ public static class WebApiHandler
             HotKeyListener.KeysCaptured -= hotKeyCaptureHandler;
         }
 
-        hotKeyCaptureHandler = keyCodes =>
+        hotKeyCaptureHandler = async keyCodes =>
         {
-            // the hook runs on the UI thread, so the web view can be used directly
-            _ = Send(web, "hotKeyCaptured", new { KeyCodes = keyCodes, KeyDisplay = HotKeyListener.GetKeyDisplayName(keyCodes) });
+            try
+            {
+                await Send(web, "hotKeyCaptured", new { KeyCodes = keyCodes, KeyDisplay = HotKeyListener.GetKeyDisplayName(keyCodes) });
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Error);
+            }
         };
         HotKeyListener.KeysCaptured += hotKeyCaptureHandler;
         HotKeyListener.StartCapture();
