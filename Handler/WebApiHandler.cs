@@ -49,6 +49,10 @@ public static class WebApiHandler
                 {
                     StartHotKeyCapture(web);
                 }
+                else if(request.Action == "cancelHotKeyCapture")
+                {
+                    CancelHotKeyCapture();
+                }
                 else if(request.Action == "saveHotKey")
                 {
                     await SaveHotKey(request, web);
@@ -412,6 +416,16 @@ public static class WebApiHandler
         };
         HotKeyListener.KeysCaptured += hotKeyCaptureHandler;
         HotKeyListener.StartCapture();
+    }
+
+    private static void CancelHotKeyCapture()
+    {
+        if (hotKeyCaptureHandler is not null)
+        {
+            HotKeyListener.KeysCaptured -= hotKeyCaptureHandler;
+            hotKeyCaptureHandler = null;
+        }
+        HotKeyListener.CancelCapture();
     }
 
     private static async Task SaveHotKey(ApiRequest request, WebView2 web)

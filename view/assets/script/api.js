@@ -155,6 +155,11 @@ const api = {
             action: "startHotKeyCapture"
         });
     },
+    cancelHotKeyCapture(){
+        window.chrome.webview.postMessage({
+            action: "cancelHotKeyCapture"
+        });
+    },
     saveHotKey(hotKey){
         window.chrome.webview.postMessage({
             action: "saveHotKey",

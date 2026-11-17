@@ -55,6 +55,7 @@ function openHotKeyModal()
 function closeHotKeyModal()
 {
     document.getElementById("hotkey-modal").classList.remove("active");
+    api.cancelHotKeyCapture();
 }
 
 function startHotKeyCapture()

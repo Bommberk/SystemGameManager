@@ -296,9 +296,23 @@ static class HotKeyListener
 
     public static void StartCapture()
     {
+        // Dispose any leftover timer from a previous, never-finished capture so it can't
+        // cut the new capture short (or leave isCapturing stuck) once it fires.
+        captureTimeout?.Dispose();
+        captureTimeout = null;
         pressedKeys.Clear();
         capturedKeys.Clear();
         isCapturing = true;
+    }
+
+    /// <summary>Stops an in-progress capture without reporting a result (e.g. the modal was closed).</summary>
+    public static void CancelCapture()
+    {
+        captureTimeout?.Dispose();
+        captureTimeout = null;
+        isCapturing = false;
+        pressedKeys.Clear();
+        capturedKeys.Clear();
     }
 
     public static string GetKeyDisplayName(string keyCodes)
