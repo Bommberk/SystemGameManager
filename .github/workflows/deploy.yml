@@ -4,7 +4,13 @@ name: Deploy Release to Server
 on:
   release:
     types: [published]
+
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.5.4)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -15,32 +21,86 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Determine release tag
+      - name: Get Release Information
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+          MANUAL_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_EVENT_TAG"
+          else
+            TAG="$MANUAL_TAG"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $TAG"
+
+      # Download all release assets
       - name: Download Release Assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir release-assets
-          gh release download "${{ github.event.release.tag_name }}" \
+
+          gh release download "${{ steps.release.outputs.tag }}" \
             --dir release-assets \
             --repo "${{ github.repository }}"
 
+      # Setup SSH connection
       - name: Setup SSH
+        env:
+          SFTP_PRIVATE_KEY: ${{ secrets.SFTP_PRIVATE_KEY }}
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.SFTP_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -p "${{ secrets.SFTP_PORT }}" \
-            "${{ secrets.SFTP_HOST }}" >> ~/.ssh/known_hosts
 
+          echo "$SFTP_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          ssh-keyscan -p "$SFTP_PORT" "$SFTP_HOST" \
+            >> ~/.ssh/known_hosts
+
+      # Upload assets to the correct directory
       - name: Upload Release Assets
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          SFTP_TARGET_DIR: ${{ secrets.SFTP_TARGET_DIR }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sftp -P "${{ secrets.SFTP_PORT }}" \
-            -i ~/.ssh/id_ed25519 \
-            -b - \
-            "${{ secrets.SFTP_USERNAME }}@${{ secrets.SFTP_HOST }}" <<EOF
-          cd ${{ secrets.SFTP_TARGET_DIR }}
-          $(for file in release-assets/*; do
-            echo "put \"$file\""
-          done)
-          bye
-          EOF
+          IS_PRERELEASE=$(gh release view "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json isPrerelease \
+            --jq '.isPrerelease')
+
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            CHANNEL="prerelease"
+          else
+            CHANNEL="stable"
+          fi
+
+          echo "Release: $RELEASE_TAG"
+          echo "Channel: $CHANNEL"
+
+          {
+            echo "cd $SFTP_TARGET_DIR"
+            echo "-mkdir $CHANNEL"
+            echo "-mkdir $CHANNEL/$RELEASE_TAG"
+            echo "cd $CHANNEL/$RELEASE_TAG"
+
+            for file in release-assets/*; do
+              [ -f "$file" ] || continue
+              echo "put \"$file\""
+            done
+
+            echo "bye"
+          } | sftp -P "$SFTP_PORT" \
+                -i ~/.ssh/id_ed25519 \
+                -b - \
+                "$SFTP_USERNAME@$SFTP_HOST"
