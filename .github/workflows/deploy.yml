@@ -81,15 +81,24 @@ jobs:
 
           if [ "$IS_PRERELEASE" = "true" ]; then
             CHANNEL="prerelease"
+            MANIFEST_CHANNEL="beta"
           else
             CHANNEL="stable"
+            MANIFEST_CHANNEL="stable"
           fi
 
           echo "Release: $RELEASE_TAG"
           echo "Channel: $CHANNEL"
 
+          if [ ! -f "release-assets/releases.win.json" ]; then
+            echo "::error::Release asset releases.win.json was not found"
+            exit 1
+          fi
+
           {
             echo "cd $SFTP_TARGET_DIR"
+            echo "-mkdir $MANIFEST_CHANNEL"
+            echo "put \"release-assets/releases.win.json\" \"$MANIFEST_CHANNEL/releases.win.json\""
             echo "-mkdir $CHANNEL"
             echo "-mkdir $CHANNEL/$RELEASE_TAG"
             echo "cd $CHANNEL/$RELEASE_TAG"
