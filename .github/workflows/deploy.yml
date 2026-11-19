@@ -1,0 +1,46 @@
+
+name: Deploy Release to Server
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Upload Release Assets
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Release Assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir release-assets
+          gh release download "${{ github.event.release.tag_name }}" \
+            --dir release-assets \
+            --repo "${{ github.repository }}"
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SFTP_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p "${{ secrets.SFTP_PORT }}" \
+            "${{ secrets.SFTP_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Upload Release Assets
+        run: |
+          sftp -P "${{ secrets.SFTP_PORT }}" \
+            -i ~/.ssh/id_ed25519 \
+            -b - \
+            "${{ secrets.SFTP_USERNAME }}@${{ secrets.SFTP_HOST }}" <<EOF
+          cd ${{ secrets.SFTP_TARGET_DIR }}
+          $(for file in release-assets/*; do
+            echo "put \"$file\""
+          done)
+          bye
+          EOF
