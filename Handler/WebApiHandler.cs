@@ -2,6 +2,7 @@ namespace SystemGameManager.Handler;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Diagnostics;
 using Microsoft.Web.WebView2.WinForms;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Games.Service;
@@ -44,6 +45,10 @@ public static class WebApiHandler
                 }else if(request.Action == "removeGameFromView")
                 {
                     await RemoveGameFromView(request);
+                }
+                else if(request.Action == "openInstallFolder")
+                {
+                    OpenInstallFolder(request);
                 }
                 else if(request.Action == "startHotKeyCapture")
                 {
@@ -296,6 +301,27 @@ public static class WebApiHandler
         Game game = JsonSerializer.Deserialize<Game>(request.Data?.ToString() ?? "{}");
         game.IsRemovedFromView = true;
         Game.UpdateGame(game);
+    }
+
+    private static void OpenInstallFolder(ApiRequest request)
+    {
+        string? gameName = request.Data?.ToString();
+        Game? game = Game.GetGames().FirstOrDefault(game => game.SerializedGameName == gameName);
+        string? path = game?.InstallFolderPath;
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+        {
+            MessageBox.Show("Der Installationsordner des Spiels wurde nicht gefunden.", "Ordner öffnen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Error);
+        }
     }
 
     private static async Task GetHotKeys(WebView2 web)

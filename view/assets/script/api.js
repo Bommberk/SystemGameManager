@@ -91,6 +91,12 @@ const api = {
             data: game
         });
     },
+    openInstallFolder(gameName){
+        window.chrome.webview.postMessage({
+            action: "openInstallFolder",
+            data: gameName
+        });
+    },
     getScreens(){
         window.chrome.webview.postMessage({
             action: "getScreens"

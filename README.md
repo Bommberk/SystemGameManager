@@ -11,6 +11,7 @@ System & Game Manager is a Windows desktop app for managing installed games, gam
 
 ### 2) Manage the game library
 - Browse, search, filter, select, and hide games.
+- Open a game's installation folder from its menu.
 - Save per-game music volume, game volume, audio output device, and custom game artwork in SQLite.
 - Apply an audio configuration to multiple selected games.
 
@@ -87,7 +88,7 @@ These items are described in [programm-requirements.md](.github/programm-require
 
 - Login and registration, and dedicated music profiles, are not implemented.
 - Games hidden from the library cannot currently be restored through the UI.
-- The **Start** and **Open folder** menu actions are not implemented.
+- The **Start** menu action is not implemented.
 - Game-volume values are stored but are not yet applied by the automatic monitor.
 - Launcher discovery may miss custom or non-standard installations.
 
