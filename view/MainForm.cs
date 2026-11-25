@@ -6,6 +6,7 @@ using SystemGameManager.Handler;
 using SystemGameManager.Games.Controller;
 using SystemGameManager.Plugin.HotKeys;
 using SystemGameManager.User.Service;
+using PluginManagerService = SystemGameManager.PluginManager.PluginManager;
 using UserEntity = SystemGameManager.User.Entity.User;
 
 namespace SystemGameManager.View2;
@@ -13,9 +14,12 @@ namespace SystemGameManager.View2;
 public partial class MainForm : Form
 {
     private readonly GameAudioController gameAudioController = new ();
+    private readonly PluginManagerService pluginManager = new(GlobalConfig.Settings.AppConfig.Version);
     private readonly TaskCompletionSource<bool> initializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private NotifyIcon? notifyIcon;
     private bool isExiting;
+    private bool pluginShutdownInProgress;
+    private bool pluginShutdownComplete;
     private readonly bool startInBackground;
     private readonly System.Windows.Forms.Timer windowSettingsTimer = new() { Interval = 500 };
 
@@ -75,6 +79,7 @@ public partial class MainForm : Form
                 ConfigureLocalImageRequests(web.CoreWebView2);
                 web.Source = new Uri("https://systemgamemanager/index.html");
                 initializationCompletion.TrySetResult(true);
+                _ = Task.Run(StartPluginsAsync);
             }
             catch (Exception ex)
             {
@@ -91,7 +96,7 @@ public partial class MainForm : Form
             }
         };
 
-        FormClosing += (_, e) =>
+        FormClosing += async (_, e) =>
         {
             var settings = UserEntity.GetUser();
             SaveWindowSettings(settings);
@@ -99,6 +104,31 @@ public partial class MainForm : Form
             {
                 e.Cancel = true;
                 Hide();
+                return;
+            }
+
+            if (pluginShutdownComplete)
+            {
+                return;
+            }
+
+            e.Cancel = true;
+            if (pluginShutdownInProgress)
+            {
+                return;
+            }
+
+            pluginShutdownInProgress = true;
+            try
+            {
+                await pluginManager.DisposeAsync();
+                pluginShutdownComplete = true;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                pluginShutdownInProgress = false;
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning);
             }
         };
 
@@ -113,6 +143,18 @@ public partial class MainForm : Form
                 notifyIcon.Dispose();
             }
         };
+    }
+
+    private async Task StartPluginsAsync()
+    {
+        try
+        {
+            await pluginManager.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning);
+        }
     }
 
     private void UpdateTrayIcon(bool enabled)

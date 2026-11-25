@@ -148,8 +148,8 @@ internal static class Program
             GetInfoAsync();
             try
             {
-                var smarthomeApi = new SmarthomeApi();
-                smarthomeApi.SendDeviceInfoAsync();
+                // var smarthomeApi = new SmarthomeApi();
+                // smarthomeApi.SendDeviceInfoAsync();
             }
             catch (Exception ex)
             {
