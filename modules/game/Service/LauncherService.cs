@@ -1,8 +1,11 @@
 namespace SystemGameManager.Games.Service;
 
 using Microsoft.Win32;
+using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Text.Json;
 using SystemGameManager.Games.Entity;
 
@@ -70,41 +73,127 @@ class LauncherService
         }
     }
 
-    private static string? ResolveLauncherExePath(Launcher launcher)
+    private static IEnumerable<string> FindRegistryIconPaths(Launcher launcher)
     {
-        string exeFileName = Path.GetFileName(launcher.StdInstallPath);
-
-        if (!string.IsNullOrEmpty(exeFileName) && !string.IsNullOrEmpty(launcher.InstallPath) && Directory.Exists(launcher.InstallPath))
+        var paths = new List<string>();
+        foreach (var regPath in Launcher.RegistryUninstallPaths)
         {
-            string candidatePath = Path.Combine(launcher.InstallPath, exeFileName);
-            if (File.Exists(candidatePath))
-                return candidatePath;
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(regPath);
+                if (key == null) continue;
+
+                foreach (var subKeyName in key.GetSubKeyNames())
+                {
+                    using var subKey = key.OpenSubKey(subKeyName);
+                    string? displayName = subKey?.GetValue("DisplayName") as string;
+                    if (string.IsNullOrEmpty(displayName) ||
+                        !displayName.Contains(launcher.SearchName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string? path = ParseDisplayIconPath(subKey?.GetValue("DisplayIcon") as string);
+                    if (path != null && File.Exists(path))
+                        paths.Add(path);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                mlog($"Could not read launcher icons from registry '{regPath}': {exception.Message}");
+            }
         }
 
-        return File.Exists(launcher.StdInstallPath) ? launcher.StdInstallPath : null;
+        return paths;
+    }
+
+    private static string? ParseDisplayIconPath(string? displayIcon)
+    {
+        if (string.IsNullOrWhiteSpace(displayIcon))
+            return null;
+
+        string path = displayIcon.Trim();
+        int comma = path.LastIndexOf(',');
+        if (comma >= 0 && int.TryParse(path.AsSpan(comma + 1).Trim(), out _))
+            path = path[..comma].TrimEnd();
+
+        path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+        if (!Path.IsPathFullyQualified(path) ||
+            !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return path;
+    }
+
+    private static IEnumerable<string> FindLauncherExePaths(Launcher launcher)
+    {
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in FindRegistryIconPaths(launcher))
+        {
+            if (seenPaths.Add(path))
+                yield return path;
+        }
+
+        string exeFileName = Path.GetFileName(launcher.StdInstallPath);
+        if (!string.IsNullOrEmpty(exeFileName) && Directory.Exists(launcher.InstallPath))
+        {
+            var directories = new Queue<string>();
+            directories.Enqueue(launcher.InstallPath);
+            while (directories.Count > 0)
+            {
+                string directory = directories.Dequeue();
+                string candidate = Path.Combine(directory, exeFileName);
+                if (File.Exists(candidate) && seenPaths.Add(candidate))
+                    yield return candidate;
+
+                string[] children;
+                try
+                {
+                    children = Directory.GetDirectories(directory, "*", new EnumerationOptions
+                    {
+                        AttributesToSkip = FileAttributes.ReparsePoint,
+                        IgnoreInaccessible = false
+                    });
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+                {
+                    mlog($"Could not search launcher directory '{directory}': {exception.Message}");
+                    continue;
+                }
+
+                Array.Sort(children, StringComparer.OrdinalIgnoreCase);
+                foreach (string child in children)
+                    directories.Enqueue(child);
+            }
+        }
+
+        if (File.Exists(launcher.StdInstallPath) && seenPaths.Add(launcher.StdInstallPath))
+            yield return launcher.StdInstallPath;
     }
 
     private static string? ResolveLauncherIcon(Launcher launcher)
     {
-        string? exePath = ResolveLauncherExePath(launcher);
-        if (string.IsNullOrEmpty(exePath))
-            return null;
-
-        try
+        foreach (string exePath in FindLauncherExePaths(launcher))
         {
-            using var icon = Icon.ExtractAssociatedIcon(exePath);
-            if (icon is null)
-                return null;
+            try
+            {
+                using var icon = Icon.ExtractAssociatedIcon(exePath);
+                if (icon is null)
+                {
+                    mlog($"Could not extract launcher icon from '{exePath}'.");
+                    continue;
+                }
 
-            using var bitmap = icon.ToBitmap();
-            using var memoryStream = new MemoryStream();
-            bitmap.Save(memoryStream, ImageFormat.Png);
-            return $"data:image/png;base64,{Convert.ToBase64String(memoryStream.ToArray())}";
+                using var bitmap = icon.ToBitmap();
+                using var memoryStream = new MemoryStream();
+                bitmap.Save(memoryStream, ImageFormat.Png);
+                return $"data:image/png;base64,{Convert.ToBase64String(memoryStream.ToArray())}";
+            }
+            catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or Win32Exception or ExternalException)
+            {
+                mlog($"Could not extract launcher icon from '{exePath}': {exception.Message}");
+            }
         }
-        catch
-        {
-            return null;
-        }
+
+        return null;
     }
 
     private static string? ResolveInstallPath(Launcher launcher)
