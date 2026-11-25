@@ -1,6 +1,8 @@
 namespace SystemGameManager.Games.Service;
 
 using Microsoft.Win32;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Text.Json;
 using SystemGameManager.Games.Entity;
 
@@ -64,6 +66,44 @@ class LauncherService
         {
             string installPath = ResolveInstallPath(installedLauncher) ?? "nothing found";
             installedLauncher.InstallPath = installPath;
+            installedLauncher.IconBase64 = ResolveLauncherIcon(installedLauncher);
+        }
+    }
+
+    private static string? ResolveLauncherExePath(Launcher launcher)
+    {
+        string exeFileName = Path.GetFileName(launcher.StdInstallPath);
+
+        if (!string.IsNullOrEmpty(exeFileName) && !string.IsNullOrEmpty(launcher.InstallPath) && Directory.Exists(launcher.InstallPath))
+        {
+            string candidatePath = Path.Combine(launcher.InstallPath, exeFileName);
+            if (File.Exists(candidatePath))
+                return candidatePath;
+        }
+
+        return File.Exists(launcher.StdInstallPath) ? launcher.StdInstallPath : null;
+    }
+
+    private static string? ResolveLauncherIcon(Launcher launcher)
+    {
+        string? exePath = ResolveLauncherExePath(launcher);
+        if (string.IsNullOrEmpty(exePath))
+            return null;
+
+        try
+        {
+            using var icon = Icon.ExtractAssociatedIcon(exePath);
+            if (icon is null)
+                return null;
+
+            using var bitmap = icon.ToBitmap();
+            using var memoryStream = new MemoryStream();
+            bitmap.Save(memoryStream, ImageFormat.Png);
+            return $"data:image/png;base64,{Convert.ToBase64String(memoryStream.ToArray())}";
+        }
+        catch
+        {
+            return null;
         }
     }
 

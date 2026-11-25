@@ -19,8 +19,9 @@ class Launcher
     public string[]? GameFolderPath { get; set; }
     public string? StdLibraryFilePath { get; set; }
     public string? DirectRegistryKey { get; set; }
+    public string? IconBase64 { get; set; }
 
-    public Launcher(string name, string searchName, string stdInstallPath, string installPath, string stdGameFoldersPath, string[]? gameFolderPath = null, string? stdLibraryFilePath = null, string? directRegistryKey = null)
+    public Launcher(string name, string searchName, string stdInstallPath, string installPath, string stdGameFoldersPath, string[]? gameFolderPath = null, string? stdLibraryFilePath = null, string? directRegistryKey = null, string? iconBase64 = null)
     {
         Name = name;
         SearchName = searchName;
@@ -30,6 +31,7 @@ class Launcher
         GameFolderPath = gameFolderPath;
         StdLibraryFilePath = stdLibraryFilePath;
         DirectRegistryKey = directRegistryKey;
+        IconBase64 = iconBase64;
     }
 
     public static void WriteLaunchersFromDatabase()

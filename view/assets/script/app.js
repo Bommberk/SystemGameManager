@@ -58,7 +58,7 @@ function createLauncherList()
     launchers.forEach(launcher => {
         const launcherCard = document.createElement("div");
         launcherCard.className = "launcher card";
-        let logoPath = `../assets/images/launcher_logos/${launcher.SearchName}-logo.png`;
+        let logoPath = launcher.IconBase64 || `../assets/images/launcher_logos/${launcher.SearchName}-logo.png`;
         launcherCard.innerHTML = `
             <img src="${logoPath}" alt="${launcher.Name} logo" onerror="this.src='../assets/images/launcher_logos/placeholder-logo.png';">
             <div class="infos">

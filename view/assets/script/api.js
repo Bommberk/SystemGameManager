@@ -8,6 +8,7 @@
  * @property {(string[]|null)} GameFolderPath
  * @property {(string|null)} StdLibraryFilePath
  * @property {(string|null)} DirectRegistryKey
+ * @property {(string|null)} IconBase64
  */
 /** @type {Launcher[]} */
 let launchers = [];
