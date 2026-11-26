@@ -1,0 +1,105 @@
+.hotkeys-plugin {
+    position: relative;
+    color: var(--primary-text-color);
+}
+
+.hotkeys-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.hotkeys-heading h2 {
+    margin: 0;
+}
+
+.hotkeys-heading p {
+    margin: 6px 0 0;
+    color: var(--secondary-text-color);
+}
+
+.hotkeys-table-wrap {
+    overflow-x: auto;
+}
+
+.hotkeys-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.hotkeys-table th,
+.hotkeys-table td {
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 1px solid color-mix(in srgb, var(--primary-text-color) 15%, transparent);
+}
+
+.hotkeys-table .hotkeys-description {
+    max-width: 180px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.hotkeys-modal[hidden] {
+    display: none;
+}
+
+.hotkeys-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgb(0 0 0 / 65%);
+}
+
+.hotkeys-modal-content {
+    position: relative;
+    width: min(520px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 28px;
+    border-radius: 12px;
+    background: var(--background-color);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
+}
+
+.hotkeys-modal-content h3 {
+    margin: 0 40px 20px 0;
+}
+
+.hotkeys-modal-content form,
+.hotkeys-modal-content label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.hotkeys-modal-content form {
+    gap: 14px;
+}
+
+.hotkeys-modal-content input,
+.hotkeys-modal-content select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.hotkeys-modal-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    border: 0;
+    background: transparent;
+    font-size: 28px;
+}
+
+.hotkeys-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}

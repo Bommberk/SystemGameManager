@@ -1,4 +1,4 @@
-namespace SystemGameManager.Plugin.HotKeys;
+namespace HotKeysPlugin;
 
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -15,6 +15,8 @@ using SystemGameManager.Handler;
 /// </summary>
 static class HotKeyListener
 {
+    private const string DefaultMusicAppName = "Spotify";
+
     private const int WH_KEYBOARD_LL = 13;
     private const int WM_KEYDOWN = 0x0100;
     private const int WM_KEYUP = 0x0101;
@@ -421,6 +423,10 @@ static class HotKeyListener
     private static readonly HashSet<int> hookPressedKeys = new();
     private static readonly HashSet<int> rawInputPressedKeys = new();
     private static readonly HashSet<int> capturedKeys = new();
+    private static readonly object inputThreadLock = new();
+    private static Thread? inputThread;
+    private static TaskCompletionSource<bool>? inputThreadStartup;
+    private static Control? inputDispatcher;
     private static IntPtr hookHandle = IntPtr.Zero;
     private static bool isCapturing;
     private static System.Windows.Forms.Timer? captureTimeout;
@@ -428,40 +434,178 @@ static class HotKeyListener
     /// <summary>Raised on the hook thread once a captured combination was released.</summary>
     public static event Action<string>? KeysCaptured;
 
-    public static void Start()
+    public static Task StartAsync(CancellationToken cancellationToken)
     {
-        if (hookHandle != IntPtr.Zero) return;
-
-        Task.Run(() => HotKey.GetCachedHotKeys());
-        rawInputWindow ??= new RawInputWindow();
-        hookHandle = SetWindowsHookEx(WH_KEYBOARD_LL, hookProc, GetModuleHandle(null), 0);
-        if (hookHandle == IntPtr.Zero)
+        Task startupTask;
+        lock (inputThreadLock)
         {
-            var errorCode = Marshal.GetLastWin32Error();
-            var message = new Win32Exception(errorCode).Message;
-            var exception = new Win32Exception(errorCode, $"HotKeys: keyboard hook could not be installed (Win32 {errorCode}: {message}).");
-            ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
+            if (inputThread is null)
+            {
+                var startup = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                inputThreadStartup = startup;
+                inputThread = new Thread(() => RunInputThread(startup))
+                {
+                    IsBackground = true,
+                    Name = "HotKeys input"
+                };
+                inputThread.SetApartmentState(ApartmentState.STA);
+                try
+                {
+                    inputThread.Start();
+                }
+                catch (Exception ex)
+                {
+                    inputThread = null;
+                    startup.TrySetException(ex);
+                }
+            }
+
+            startupTask = inputThreadStartup!.Task;
+        }
+
+        return startupTask.WaitAsync(cancellationToken);
+    }
+
+    private static void RunInputThread(TaskCompletionSource<bool> startup)
+    {
+        Control? dispatcher = null;
+        try
+        {
+            dispatcher = new Control();
+            _ = dispatcher.Handle;
+            inputDispatcher = dispatcher;
+
+            Task.Run(() => HotKey.GetCachedHotKeys());
+            rawInputWindow = new RawInputWindow();
+            hookHandle = SetWindowsHookEx(WH_KEYBOARD_LL, hookProc, GetModuleHandle(null), 0);
+            if (hookHandle == IntPtr.Zero)
+            {
+                var errorCode = Marshal.GetLastWin32Error();
+                var message = new Win32Exception(errorCode).Message;
+                var exception = new Win32Exception(errorCode, $"HotKeys: keyboard hook could not be installed (Win32 {errorCode}: {message}).");
+                ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
+            }
+
+            startup.TrySetResult(true);
+            Application.Run();
+        }
+        catch (Exception ex)
+        {
+            startup.TrySetException(ex);
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+        }
+        finally
+        {
+            try
+            {
+                StopCore();
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            }
+
+            dispatcher?.Dispose();
+            inputDispatcher = null;
+            lock (inputThreadLock)
+            {
+                inputThread = null;
+                inputThreadStartup = null;
+            }
         }
     }
 
-    public static void Stop()
+    public static async Task StopAsync()
     {
-        CancelCapture();
-        rawInputWindow?.DestroyHandle();
-        rawInputWindow = null;
-        if (hookHandle == IntPtr.Zero) return;
-        UnhookWindowsHookEx(hookHandle);
-        hookHandle = IntPtr.Zero;
+        Thread? thread;
+        Task startupTask;
+        lock (inputThreadLock)
+        {
+            thread = inputThread;
+            startupTask = inputThreadStartup?.Task ?? Task.CompletedTask;
+        }
+
+        if (thread is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await startupTask;
+            await InvokeOnInputThreadAsync(() =>
+            {
+                try
+                {
+                    StopCore();
+                }
+                finally
+                {
+                    Application.ExitThread();
+                }
+            });
+        }
+        finally
+        {
+            await Task.Run(() => thread.Join());
+        }
     }
 
-    public static void StartCapture()
+    private static void StopCore()
     {
-        CancelCapture();
-        isCapturing = true;
+        CancelCaptureCore();
+        try
+        {
+            lock (toggleLock)
+            {
+                if (baseline is not null)
+                {
+                    Restore(new SystemAudioService(), baseline);
+                }
+            }
+        }
+        finally
+        {
+            lock (toggleLock)
+            {
+                baseline = null;
+                activeHotKey = null;
+                audioOverrideLease?.Dispose();
+                audioOverrideLease = null;
+            }
+
+            try
+            {
+                rawInputWindow?.DestroyHandle();
+            }
+            finally
+            {
+                rawInputWindow = null;
+                if (hookHandle != IntPtr.Zero)
+                {
+                    UnhookWindowsHookEx(hookHandle);
+                    hookHandle = IntPtr.Zero;
+                }
+            }
+        }
+    }
+
+    public static Task StartCaptureAsync()
+    {
+        return InvokeOnInputThreadAsync(() =>
+        {
+            CancelCaptureCore();
+            isCapturing = true;
+        });
     }
 
     /// <summary>Stops an in-progress capture without reporting a result (e.g. the modal was closed).</summary>
-    public static void CancelCapture()
+    public static Task CancelCaptureAsync()
+    {
+        return InvokeOnInputThreadAsync(CancelCaptureCore);
+    }
+
+    private static void CancelCaptureCore()
     {
         captureTimeout?.Dispose();
         captureTimeout = null;
@@ -470,6 +614,34 @@ static class HotKeyListener
         hookPressedKeys.Clear();
         rawInputPressedKeys.Clear();
         capturedKeys.Clear();
+    }
+
+    private static Task InvokeOnInputThreadAsync(Action action)
+    {
+        var dispatcher = inputDispatcher
+            ?? throw new InvalidOperationException("The HotKeys input thread is not running.");
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    action();
+                    completion.TrySetResult(true);
+                }
+                catch (Exception ex)
+                {
+                    completion.TrySetException(ex);
+                }
+            }));
+        }
+        catch (Exception ex)
+        {
+            completion.TrySetException(ex);
+        }
+
+        return completion.Task;
     }
 
     public static string GetKeyDisplayName(string keyCodes)
@@ -682,9 +854,7 @@ static class HotKeyListener
     // Original state from before the first hotkey; kept until the active hotkey is pressed again
     private static AudioSnapshot? baseline;
     private static string? activeHotKey;
-
-    /// <summary>true while a hotkey is toggled on; game monitoring must not override its audio then.</summary>
-    public static bool IsHotKeyActive => activeHotKey is not null;
+    private static IDisposable? audioOverrideLease;
 
     private static readonly object toggleLock = new();
     private static readonly Dictionary<string, long> lastActivation = new(StringComparer.OrdinalIgnoreCase);
@@ -709,12 +879,15 @@ static class HotKeyListener
                 Restore(audio, baseline);
                 baseline = null;
                 activeHotKey = null;
+                audioOverrideLease?.Dispose();
+                audioOverrideLease = null;
                 return;
             }
 
             // Only remember values that were not already saved by an earlier hotkey
-            var musicApp = GameAudioService.DEFAULT_MUSIC_APP_NAME;
+            var musicApp = DefaultMusicAppName;
             baseline ??= new AudioSnapshot();
+            audioOverrideLease ??= AudioOverrideRegistry.Acquire();
             if (hotKey.MusicVolumePercent is not null && baseline.MusicVolume is null)
                 baseline.MusicVolume = audio.GetMusicAppVolume(musicApp);
             if (hotKey.GameVolumePercent is not null && game is not null && baseline.GameVolume is null)
@@ -748,7 +921,7 @@ static class HotKeyListener
     {
         if (snapshot.MusicVolume is int musicVolume)
         {
-            audio.SetMusicAudio(GameAudioService.DEFAULT_MUSIC_APP_NAME, musicVolume);
+            audio.SetMusicAudio(DefaultMusicAppName, musicVolume);
         }
 
         if (snapshot.GameVolume is int gameVolume && snapshot.GameProcess is not null)
@@ -760,5 +933,10 @@ static class HotKeyListener
         {
             audio.SetDefaultAudioOutputDevice(snapshot.DeviceId);
         }
+    }
+
+    private static void mlog(string message)
+    {
+        Console.WriteLine($"======== Debug Log: {message} ============");
     }
 }

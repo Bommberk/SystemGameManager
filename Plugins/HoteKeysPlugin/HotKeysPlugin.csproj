@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>HotKeysPlugin</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\SystemGameManager.csproj" />
+    <None Update="plugin.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="view\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
+  </ItemGroup>
+
+  <Target Name="InstallPluginForDebug" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <PropertyGroup>
+      <PluginInstallDirectory>$(LOCALAPPDATA)\SystemGameManager\Plugins\$(AssemblyName)</PluginInstallDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <PluginBuildFiles Include="$(TargetDir)**\*" Exclude="$(TargetDir)view\**\*" />
+      <PluginViewFiles Include="view\**\*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PluginInstallDirectory)\view" />
+    <MakeDir Directories="$(PluginInstallDirectory)" />
+    <MakeDir Directories="@(PluginViewFiles->'$(PluginInstallDirectory)\%(RelativeDir)')" />
+    <Copy
+      SourceFiles="@(PluginBuildFiles)"
+      DestinationFiles="@(PluginBuildFiles->'$(PluginInstallDirectory)\%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true" />
+    <Copy
+      SourceFiles="@(PluginViewFiles)"
+      DestinationFiles="@(PluginViewFiles->'$(PluginInstallDirectory)\%(Identity)')"
+      SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

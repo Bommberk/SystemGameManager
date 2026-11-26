@@ -1,5 +1,6 @@
 async function loadPage(page) 
 {
+    window.pluginUi?.unmount();
     const response = await fetch(`pages/${page}.html`);
     const html = await response.text();
 
@@ -14,9 +15,11 @@ async function loadPage(page)
     document.querySelector("#"+sidebarButton)?.classList.add("active");
     handleGames();
     handleLaunchers();
-    handleHotKeys();
     handleUserSettings(userSettings);
     handleDetectedWallpaperInfo(detectedWallpaperInfo);
+    if (page === "settings") {
+        window.pluginUi?.loadSettingsComponents();
+    }
 }
 
 async function loadSidebar()
@@ -25,6 +28,7 @@ async function loadSidebar()
     const html = await response.text();
 
     document.getElementById("sidebar").innerHTML = html;
+    window.pluginUi?.loadPages();
 }
 
 let isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;

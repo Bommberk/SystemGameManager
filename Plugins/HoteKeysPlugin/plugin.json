@@ -1,0 +1,16 @@
+{
+  "id": "de.systemgamemanager.hotkeys",
+  "name": "HotKeys",
+  "description": "Verwaltung und Ausführung globaler Hotkeys",
+  "author": "SystemGameManager",
+  "version": "1.0.0",
+  "apiVersion": "1.0",
+  "minCoreVersion": "0.6.0",
+  "entryAssembly": "HotKeysPlugin.dll",
+  "entryType": "HotKeysPlugin.HotKeysPlugin",
+  "ui": {
+    "enabled": true,
+    "entryPage": "view/components/settings.html",
+    "icon": "view/assets/icon.svg"
+  }
+}

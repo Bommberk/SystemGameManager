@@ -14,8 +14,7 @@ using System.Threading.Tasks;
 using SystemGameManager.Service;
 using SystemGameManager.View2;
 using System.Net.Http;
-using SystemGameManager.Plugin;
-using SystemGameManager.Plugin.HotKeys;
+using PluginManagerService = SystemGameManager.PluginManager.PluginManager;
 using SystemGameManager.AudioManager.Controller;
 using UserEntity = SystemGameManager.User.Entity.User;
 
@@ -85,6 +84,7 @@ internal static class Program
         GetInfoAsync();
 
         Console.WriteLine("Audio-Monitoring läuft. Mit Strg+C beenden.");
+        var pluginManager = new PluginManagerService(GlobalConfig.Settings.AppConfig.Version);
         var gameAudioController = new GameAudioController();
 
         Console.CancelKeyPress += (_, eventArgs) =>
@@ -93,13 +93,33 @@ internal static class Program
             Application.Exit();
         };
 
-        // The hotkey hook and raw input window need a message loop on this thread
+        // Plugins may own windows that require this thread's message loop.
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        HotKeyListener.Start();
         activationWindow.Ready();
-        Application.Run();
-        HotKeyListener.Stop();
-        gameAudioController.Dispose();
+        EventHandler? startPluginsHandler = null;
+        startPluginsHandler = async (_, _) =>
+        {
+            Application.Idle -= startPluginsHandler;
+            try
+            {
+                await pluginManager.StartAsync();
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning);
+            }
+        };
+        Application.Idle += startPluginsHandler;
+
+        try
+        {
+            Application.Run();
+        }
+        finally
+        {
+            pluginManager.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            gameAudioController.Dispose();
+        }
     }
 
     private static void RunForm(bool startInBackground, SingleInstanceWindow activationWindow)

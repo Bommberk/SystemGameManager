@@ -2,18 +2,35 @@ namespace SystemGameManager.Handler;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Games.Service;
 using SystemGameManager.AudioManager.Service;
 using SystemGameManager.Plugin;
-using SystemGameManager.Plugin.HotKeys;
+using SystemGameManager.PluginManager;
 using SystemGameManager.User.Entity;
 using SystemGameManager.User.Service;
 public static class WebApiHandler
 {
-    public static void Initialize(WebView2 web, Action<User>? onUserSettingsUpdated = null)
+    private static PluginManager? pluginManager;
+    private static readonly object pluginUiSubscriptionLock = new();
+    private static readonly Dictionary<string, PluginUiSubscription> pluginUiSubscriptions = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object pluginVirtualHostLock = new();
+    private static readonly Dictionary<string, string> pluginVirtualHostMappings = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly JsonSerializerOptions PluginMessageJsonOptions = new()
     {
+        PropertyNameCaseInsensitive = true
+    };
+
+    public static void Initialize(
+        WebView2 web,
+        PluginManager pluginManager,
+        Action<User>? onUserSettingsUpdated = null)
+    {
+        WebApiHandler.pluginManager = pluginManager;
         web.CoreWebView2.WebMessageReceived += async (_, e) =>
         {
             var request = JsonSerializer.Deserialize<ApiRequest>(e.WebMessageAsJson);
@@ -21,7 +38,15 @@ public static class WebApiHandler
             if (request == null)
                 return;
 
-            if (request.Action.StartsWith("get"))
+            if (string.Equals(request.Action, "frontendError", StringComparison.Ordinal))
+            {
+                LogFrontendError(request);
+            }
+            else if (request.Action == "pluginMessage")
+            {
+                await HandlePluginMessage(request, web);
+            }
+            else if (request.Action.StartsWith("get"))
             {
                 await getMethod(request, web);
             }
@@ -44,22 +69,6 @@ public static class WebApiHandler
                 }else if(request.Action == "removeGameFromView")
                 {
                     await RemoveGameFromView(request);
-                }
-                else if(request.Action == "startHotKeyCapture")
-                {
-                    StartHotKeyCapture(web);
-                }
-                else if(request.Action == "cancelHotKeyCapture")
-                {
-                    CancelHotKeyCapture();
-                }
-                else if(request.Action == "saveHotKey")
-                {
-                    await SaveHotKey(request, web);
-                }
-                else if(request.Action == "deleteHotKey")
-                {
-                    await DeleteHotKey(request, web);
                 }
                 else if(request.Action == "selectDefaultWallpaper")
                 {
@@ -126,8 +135,14 @@ public static class WebApiHandler
             case "getScreenForGame":
                 await GetScreenForGame(request, web);
                 break;
-            case "getHotKeys":
-                await GetHotKeys(web);
+            case "getPluginUiComponents":
+                await GetPluginUiComponents(web);
+                break;
+            case "getPluginPages":
+                await GetPluginPages(web);
+                break;
+            case "getPluginPage":
+                await GetPluginPage(request, web);
                 break;
             case "getUserSettings":
                 await GetUserSettings(web);
@@ -298,22 +313,6 @@ public static class WebApiHandler
         Game.UpdateGame(game);
     }
 
-    private static async Task GetHotKeys(WebView2 web)
-    {
-        var hotKeys = HotKey.GetHotKeys().Select(hotKey => new
-        {
-            hotKey.Name,
-            hotKey.Description,
-            hotKey.MusicVolumePercent,
-            hotKey.GameVolumePercent,
-            hotKey.AudioOutputDevice,
-            hotKey.KeyCodes,
-            hotKey.GameSerializedName,
-            KeyDisplay = HotKeyListener.GetKeyDisplayName(hotKey.KeyCodes)
-        });
-        await Send(web, "getHotKeys", hotKeys);
-    }
-
     private static async Task GetUserSettings(WebView2 web)
     {
         await Send(web, "getUserSettings", User.GetUser());
@@ -400,56 +399,366 @@ public static class WebApiHandler
         });
     }
 
-    private static Action<string>? hotKeyCaptureHandler;
-
-    private static void StartHotKeyCapture(WebView2 web)
+    private static async Task GetPluginUiComponents(WebView2 web)
     {
-        if (hotKeyCaptureHandler is not null)
-        {
-            HotKeyListener.KeysCaptured -= hotKeyCaptureHandler;
-        }
-
-        hotKeyCaptureHandler = async keyCodes =>
+        var components = new List<object>();
+        foreach (PluginInfo plugin in GetRunningUiPlugins())
         {
             try
             {
-                await Send(web, "hotKeyCaptured", new { KeyCodes = keyCodes, KeyDisplay = HotKeyListener.GetKeyDisplayName(keyCodes) });
+                string pluginDirectory = GetPluginUiDirectory(plugin.Id);
+                string hostName = MapPluginVirtualHost(web, plugin.Id, pluginDirectory);
+                string entryPage = plugin.Ui.EntryPage;
+                string entryPath = Path.Combine(pluginDirectory, entryPage);
+                IPluginMessageHandler? handler = pluginManager?.GetPlugin<IPluginMessageHandler>(plugin.Id);
+                if (handler is not null)
+                {
+                    SubscribeToPluginMessages(web, plugin.Id, handler);
+                }
+
+                components.Add(new
+                {
+                    PluginId = plugin.Id,
+                    plugin.Name,
+                    BaseUri = GetPluginResourceBaseUri(hostName, entryPage["view/".Length..]),
+                    Html = await File.ReadAllTextAsync(entryPath)
+                });
             }
             catch (Exception ex)
             {
-                ErrorHandler.Handle(ex, ErrorSeverity.Error);
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+                components.Add(new
+                {
+                    PluginId = plugin.Id,
+                    plugin.Name,
+                    Error = ex.Message
+                });
             }
-        };
-        HotKeyListener.KeysCaptured += hotKeyCaptureHandler;
-        HotKeyListener.StartCapture();
-    }
-
-    private static void CancelHotKeyCapture()
-    {
-        if (hotKeyCaptureHandler is not null)
-        {
-            HotKeyListener.KeysCaptured -= hotKeyCaptureHandler;
-            hotKeyCaptureHandler = null;
         }
-        HotKeyListener.CancelCapture();
+
+        await Send(web, "getPluginUiComponents", components);
     }
 
-    private static async Task SaveHotKey(ApiRequest request, WebView2 web)
+    private static async Task GetPluginPages(WebView2 web)
     {
-        var hotKey = JsonSerializer.Deserialize<HotKey>(request.Data?.ToString() ?? "{}");
-        if (hotKey is null || string.IsNullOrWhiteSpace(hotKey.Name) || string.IsNullOrWhiteSpace(hotKey.KeyCodes))
-            return;
-        HotKey.Save(hotKey);
-        await GetHotKeys(web);
+        var pluginsWithPages = new List<object>();
+        foreach (PluginInfo plugin in GetRunningUiPlugins())
+        {
+            try
+            {
+                string pluginDirectory = GetPluginUiDirectory(plugin.Id);
+                string hostName = MapPluginVirtualHost(web, plugin.Id, pluginDirectory);
+                string viewDirectory = Path.Combine(pluginDirectory, "view");
+                string pagesDirectory = Path.Combine(viewDirectory, "pages");
+                if (!Directory.Exists(pagesDirectory))
+                {
+                    continue;
+                }
+
+                var pages = Directory.EnumerateFiles(pagesDirectory, "*.html", SearchOption.AllDirectories)
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                    .Select(path => new
+                    {
+                        Path = Path.GetRelativePath(viewDirectory, path).Replace('\\', '/'),
+                        Title = Path.GetFileNameWithoutExtension(path)
+                    })
+                    .ToArray();
+                if (pages.Length == 0)
+                {
+                    continue;
+                }
+
+                pluginsWithPages.Add(new
+                {
+                    PluginId = plugin.Id,
+                    plugin.Name,
+                    HostName = hostName,
+                    Pages = pages
+                });
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            }
+        }
+
+        await Send(web, "getPluginPages", pluginsWithPages);
     }
 
-    private static async Task DeleteHotKey(ApiRequest request, WebView2 web)
+    private static async Task GetPluginPage(ApiRequest request, WebView2 web)
     {
-        var hotKey = JsonSerializer.Deserialize<HotKey>(request.Data?.ToString() ?? "{}");
-        if (hotKey is null || string.IsNullOrWhiteSpace(hotKey.Name))
+        PluginPageRequest? pageRequest;
+        try
+        {
+            pageRequest = JsonSerializer.Deserialize<PluginPageRequest>(
+                GetJson(request.Data),
+                PluginMessageJsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            await Send(web, "pluginPageLoadFailed", new { Error = "The plugin page request is invalid." });
             return;
-        HotKey.Delete(hotKey.Name);
-        await GetHotKeys(web);
+        }
+
+        PluginInfo? plugin = GetRunningUiPlugins().FirstOrDefault(info =>
+            string.Equals(info.Id, pageRequest?.PluginId, StringComparison.OrdinalIgnoreCase));
+        if (plugin is null || string.IsNullOrWhiteSpace(pageRequest?.PagePath))
+        {
+            await Send(web, "pluginPageLoadFailed", new { Error = "The requested plugin page is unavailable." });
+            return;
+        }
+
+        try
+        {
+            string pluginDirectory = GetPluginUiDirectory(plugin.Id);
+            string viewDirectory = Path.GetFullPath(Path.Combine(pluginDirectory, "view"));
+            string pagesDirectory = Path.GetFullPath(Path.Combine(viewDirectory, "pages"));
+            string pagePath = Path.GetFullPath(Path.Combine(
+                viewDirectory,
+                pageRequest.PagePath.Replace('/', Path.DirectorySeparatorChar)));
+            string relativePagePath = Path.GetRelativePath(pagesDirectory, pagePath);
+            if (relativePagePath == ".."
+                || relativePagePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                || Path.IsPathRooted(relativePagePath)
+                || !string.Equals(Path.GetExtension(pagePath), ".html", StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(pagePath))
+            {
+                throw new InvalidDataException("The requested page must be an HTML file inside the plugin's view/pages folder.");
+            }
+
+            string hostName = MapPluginVirtualHost(web, plugin.Id, pluginDirectory);
+            await Send(web, "getPluginPage", new
+            {
+                PluginId = plugin.Id,
+                Title = Path.GetFileNameWithoutExtension(pagePath),
+                BaseUri = GetPluginResourceBaseUri(hostName, pageRequest.PagePath),
+                Html = await File.ReadAllTextAsync(pagePath)
+            });
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            await Send(web, "pluginPageLoadFailed", new { Error = ex.Message });
+        }
+    }
+
+    private static async Task HandlePluginMessage(ApiRequest request, WebView2 web)
+    {
+        PluginMessageRequest? message;
+        try
+        {
+            message = JsonSerializer.Deserialize<PluginMessageRequest>(
+                GetJson(request.Data),
+                PluginMessageJsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            return;
+        }
+
+        if (message is null
+            || string.IsNullOrWhiteSpace(message.PluginId)
+            || string.IsNullOrWhiteSpace(message.RequestId)
+            || string.IsNullOrWhiteSpace(message.Action))
+        {
+            return;
+        }
+
+        IPluginMessageHandler? handler = pluginManager?.GetPlugin<IPluginMessageHandler>(message.PluginId);
+        if (handler is null)
+        {
+            await Send(web, "pluginMessageResponse", new
+            {
+                message.PluginId,
+                message.RequestId,
+                Success = false,
+                Error = "The requested plugin is not running."
+            });
+            return;
+        }
+
+        SubscribeToPluginMessages(web, message.PluginId, handler);
+        try
+        {
+            object? result = await handler.HandleMessageAsync(
+                message.Action,
+                message.Data,
+                CancellationToken.None);
+            await Send(web, "pluginMessageResponse", new
+            {
+                message.PluginId,
+                message.RequestId,
+                Success = true,
+                Data = result,
+                Error = (string?)null
+            });
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            await Send(web, "pluginMessageResponse", new
+            {
+                message.PluginId,
+                message.RequestId,
+                Success = false,
+                Error = ex.Message
+            });
+        }
+    }
+
+    private static PluginInfo[] GetRunningUiPlugins()
+    {
+        return pluginManager?.GetPlugins()
+            .Where(plugin => plugin.IsEnabled
+                && plugin.Status == PluginRuntimeStatus.Running
+                && plugin.Ui.Enabled)
+            .ToArray() ?? [];
+    }
+
+    private static string GetPluginUiDirectory(string pluginId)
+    {
+        return pluginManager?.GetPluginDirectory(pluginId)
+            ?? throw new InvalidOperationException($"Plugin '{pluginId}' does not provide an enabled UI.");
+    }
+
+    private static string MapPluginVirtualHost(WebView2 web, string pluginId, string pluginDirectory)
+    {
+        string hostName = GetPluginVirtualHostName(pluginId);
+        string viewDirectory = Path.GetFullPath(Path.Combine(pluginDirectory, "view"));
+        lock (pluginVirtualHostLock)
+        {
+            if (pluginVirtualHostMappings.TryGetValue(hostName, out string? existingDirectory))
+            {
+                if (!string.Equals(existingDirectory, viewDirectory, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException($"Plugin UI host '{hostName}' is already mapped to another directory.");
+                }
+                return hostName;
+            }
+
+            web.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                hostName,
+                viewDirectory,
+                CoreWebView2HostResourceAccessKind.Allow);
+            pluginVirtualHostMappings.Add(hostName, viewDirectory);
+        }
+        return hostName;
+    }
+
+    private static string GetPluginVirtualHostName(string pluginId)
+    {
+        string slug = string.Concat(pluginId.ToLowerInvariant()
+            .Select(character => char.IsAsciiLetterOrDigit(character) ? character : '-'));
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pluginId)))[..12].ToLowerInvariant();
+        return $"plugin-{slug}-{hash}";
+    }
+
+    private static string GetPluginResourceBaseUri(string hostName, string relativePath)
+    {
+        string? directory = Path.GetDirectoryName(relativePath);
+        string path = string.IsNullOrWhiteSpace(directory)
+            ? string.Empty
+            : directory.Replace('\\', '/').Trim('/');
+        return $"https://{hostName}/{path}/";
+    }
+
+    private static void SubscribeToPluginMessages(WebView2 web, string pluginId, IPluginMessageHandler plugin)
+    {
+        lock (pluginUiSubscriptionLock)
+        {
+            if (pluginUiSubscriptions.TryGetValue(pluginId, out PluginUiSubscription? subscription))
+            {
+                if (subscription.Plugin.TryGetTarget(out IPluginMessageHandler? existing)
+                    && ReferenceEquals(existing, plugin))
+                {
+                    return;
+                }
+
+                if (subscription.Plugin.TryGetTarget(out existing))
+                {
+                    existing.MessageToUi -= subscription.Handler;
+                }
+            }
+
+            Action<PluginUiMessage> handler = message => QueuePluginUiMessage(web, pluginId, message);
+            plugin.MessageToUi += handler;
+            pluginUiSubscriptions[pluginId] = new PluginUiSubscription(
+                new WeakReference<IPluginMessageHandler>(plugin),
+                handler);
+        }
+    }
+
+    private static void QueuePluginUiMessage(WebView2 web, string pluginId, PluginUiMessage message)
+    {
+        try
+        {
+            if (web.IsDisposed)
+            {
+                return;
+            }
+
+            if (web.InvokeRequired)
+            {
+                web.BeginInvoke(new Action(() => _ = SendPluginUiMessage(web, pluginId, message)));
+            }
+            else
+            {
+                _ = SendPluginUiMessage(web, pluginId, message);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+        }
+    }
+
+    private static async Task SendPluginUiMessage(WebView2 web, string pluginId, PluginUiMessage message)
+    {
+        try
+        {
+            await Send(web, "pluginUiMessage", new
+            {
+                PluginId = pluginId,
+                message.Action,
+                message.Data
+            });
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+        }
+    }
+
+    private static string GetJson(object? value)
+    {
+        return value is JsonElement jsonElement
+            ? jsonElement.GetRawText()
+            : value?.ToString() ?? "{}";
+    }
+
+    private static void LogFrontendError(ApiRequest request)
+    {
+        try
+        {
+            FrontendErrorRequest? error = JsonSerializer.Deserialize<FrontendErrorRequest>(
+                GetJson(request.Data),
+                PluginMessageJsonOptions);
+            if (error is null || string.IsNullOrWhiteSpace(error.Message))
+            {
+                return;
+            }
+
+            ErrorHandler.Log(
+                new InvalidOperationException(
+                    $"WebView JavaScript error at {error.Source}:{error.LineNumber}: {error.Message}"),
+                ErrorSeverity.Error);
+        }
+        catch (JsonException exception)
+        {
+            ErrorHandler.Log(exception, ErrorSeverity.Warning);
+        }
     }
 
     private static async Task Send(WebView2 web, string action, object data)
@@ -472,6 +781,31 @@ public static class WebApiHandler
         [JsonPropertyName("data")]
         public object? Data { get; set; }
     }
+
+    private sealed class PluginMessageRequest
+    {
+        public string PluginId { get; set; } = string.Empty;
+        public string RequestId { get; set; } = string.Empty;
+        public string Action { get; set; } = string.Empty;
+        public JsonElement Data { get; set; }
+    }
+
+    private sealed class PluginPageRequest
+    {
+        public string PluginId { get; set; } = string.Empty;
+        public string PagePath { get; set; } = string.Empty;
+    }
+
+    private sealed class FrontendErrorRequest
+    {
+        public string Message { get; set; } = string.Empty;
+        public string Source { get; set; } = string.Empty;
+        public int LineNumber { get; set; }
+    }
+
+    private sealed record PluginUiSubscription(
+        WeakReference<IPluginMessageHandler> Plugin,
+        Action<PluginUiMessage> Handler);
 
     private sealed class UserSettingsRequest
     {

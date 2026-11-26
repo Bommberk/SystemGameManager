@@ -2,6 +2,7 @@ namespace SystemGameManager.Games.Service;
 
 using System.Threading;
 using SystemGameManager.AudioManager.Controller;
+using SystemGameManager.AudioManager.Service;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Plugin;
 
@@ -41,7 +42,7 @@ class GameAudioMonitoringService
                 // (kein hartkodiertes Programm, sondern immer das aktuell aktive Spiel).
                 Game? runningGame = GetGameProcess.GetRunningOpenGame();
                 // Ein aktiver Hotkey hat Vorrang vor der Spiel-Erkennung
-                if (!SystemGameManager.Plugin.HotKeys.HotKeyListener.IsHotKeyActive)
+                if (!AudioOverrideRegistry.HasActiveOverride)
                 {
                     SetAudioWhenGameStarts(runningGame);
                 }

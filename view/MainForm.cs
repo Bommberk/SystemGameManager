@@ -4,7 +4,7 @@ using Microsoft.Web.WebView2.WinForms;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Handler;
 using SystemGameManager.Games.Controller;
-using SystemGameManager.Plugin.HotKeys;
+using SystemGameManager.PluginManager;
 using SystemGameManager.User.Service;
 using PluginManagerService = SystemGameManager.PluginManager.PluginManager;
 using UserEntity = SystemGameManager.User.Entity.User;
@@ -13,8 +13,8 @@ namespace SystemGameManager.View2;
 
 public partial class MainForm : Form
 {
-    private readonly GameAudioController gameAudioController = new ();
     private readonly PluginManagerService pluginManager = new(GlobalConfig.Settings.AppConfig.Version);
+    private readonly GameAudioController gameAudioController;
     private readonly TaskCompletionSource<bool> initializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private NotifyIcon? notifyIcon;
     private bool isExiting;
@@ -27,6 +27,7 @@ public partial class MainForm : Form
 
     public MainForm(bool startInBackground = false, UserEntity? userSettings = null)
     {
+        gameAudioController = new GameAudioController();
         userSettings ??= UserEntity.GetUser();
         UserStartupService.Update(userSettings);
         this.startInBackground = startInBackground && userSettings.EnableBackgroundRunning;
@@ -56,10 +57,12 @@ public partial class MainForm : Form
         {
             try
             {
-                HotKeyListener.Start();
                 await web.EnsureCoreWebView2Async();
 
-                WebApiHandler.Initialize(web, updatedUser => UpdateTrayIcon(updatedUser.EnableBackgroundRunning));
+                WebApiHandler.Initialize(
+                    web,
+                    pluginManager,
+                    updatedUser => UpdateTrayIcon(updatedUser.EnableBackgroundRunning));
 
                 var viewRoot = Path.Combine(AppContext.BaseDirectory, "view");
 
@@ -77,9 +80,20 @@ public partial class MainForm : Form
                     CoreWebView2HostResourceAccessKind.Allow);
 
                 ConfigureLocalImageRequests(web.CoreWebView2);
+                await ConfigureWebViewDiagnostics(web.CoreWebView2);
+                var pluginStartupQueued = false;
+                web.CoreWebView2.NavigationCompleted += (_, _) =>
+                {
+                    if (pluginStartupQueued)
+                    {
+                        return;
+                    }
+
+                    pluginStartupQueued = true;
+                    BeginInvoke(new Action(() => _ = StartPluginsAsync(web)));
+                };
                 web.Source = new Uri("https://systemgamemanager/index.html");
                 initializationCompletion.TrySetResult(true);
-                _ = Task.Run(StartPluginsAsync);
             }
             catch (Exception ex)
             {
@@ -134,7 +148,6 @@ public partial class MainForm : Form
 
         FormClosed += (_, _) =>
         {
-            HotKeyListener.Stop();
             gameAudioController.Dispose();
             windowSettingsTimer.Dispose();
             if (notifyIcon is not null)
@@ -145,11 +158,13 @@ public partial class MainForm : Form
         };
     }
 
-    private async Task StartPluginsAsync()
+    private async Task StartPluginsAsync(WebView2 web)
     {
         try
         {
             await pluginManager.StartAsync();
+            await web.CoreWebView2.ExecuteScriptAsync(
+                "window.pluginUi?.loadPages(); window.pluginUi?.loadSettingsComponents();");
         }
         catch (Exception ex)
         {
@@ -275,6 +290,63 @@ public partial class MainForm : Form
                 "OK",
                 $"Content-Type: {GetImageContentType(imagePath)}");
         };
+    }
+
+    private static async Task ConfigureWebViewDiagnostics(CoreWebView2 webView)
+    {
+        if (!string.Equals(GlobalConfig.Settings.AppConfig.Environment, "dev", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        webView.NavigationCompleted += (_, args) =>
+        {
+            if (!args.IsSuccess)
+            {
+                ErrorHandler.Log(
+                    new InvalidOperationException($"WebView navigation failed: {args.WebErrorStatus}."),
+                    ErrorSeverity.Error);
+            }
+        };
+        webView.WebResourceResponseReceived += (_, args) =>
+        {
+            if (args.Response.StatusCode < 400
+                || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out Uri? uri)
+                || !(uri.Host.Equals("systemgamemanager", StringComparison.OrdinalIgnoreCase)
+                    || uri.Host.StartsWith("plugin-", StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
+            ErrorHandler.Log(
+                new InvalidOperationException(
+                    $"WebView resource returned HTTP {args.Response.StatusCode}: {uri.AbsolutePath}"),
+                ErrorSeverity.Warning);
+        };
+
+        await webView.AddScriptToExecuteOnDocumentCreatedAsync("""
+            window.addEventListener("error", event => {
+                window.chrome.webview.postMessage({
+                    action: "frontendError",
+                    data: {
+                        Message: event.message,
+                        Source: event.filename,
+                        LineNumber: event.lineno
+                    }
+                });
+            });
+            window.addEventListener("unhandledrejection", event => {
+                const reason = event.reason;
+                window.chrome.webview.postMessage({
+                    action: "frontendError",
+                    data: {
+                        Message: reason instanceof Error ? (reason.stack || reason.message) : String(reason),
+                        Source: window.location.href,
+                        LineNumber: 0
+                    }
+                });
+            });
+            """);
     }
 
     private static string GetImageContentType(string path)

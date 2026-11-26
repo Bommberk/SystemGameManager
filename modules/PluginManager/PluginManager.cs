@@ -16,6 +16,7 @@ public sealed class PluginManager : IAsyncDisposable
 
     private readonly SemaphoreSlim operationGate = new(1, 1);
     private readonly object entriesLock = new();
+    private readonly object loadedPluginsLock = new();
     private readonly Dictionary<string, PluginEntry> entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LoadedPlugin> loadedPlugins = new(StringComparer.OrdinalIgnoreCase);
     private readonly PluginLoader loader = new();
@@ -110,6 +111,30 @@ public sealed class PluginManager : IAsyncDisposable
         }
     }
 
+    public TPlugin? GetPlugin<TPlugin>(string pluginId)
+        where TPlugin : class, IPlugin
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        lock (loadedPluginsLock)
+        {
+            return loadedPlugins.TryGetValue(pluginId, out LoadedPlugin? loadedPlugin)
+                ? loadedPlugin.Instance as TPlugin
+                : null;
+        }
+    }
+
+    public string? GetPluginDirectory(string pluginId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        lock (entriesLock)
+        {
+            return entries.TryGetValue(pluginId, out PluginEntry? entry)
+                && entry.Manifest?.Ui.Enabled == true
+                    ? entry.Directory
+                    : null;
+        }
+    }
+
     public async Task<PluginInfo> SetEnabledAsync(
         string pluginId,
         bool isEnabled,
@@ -139,7 +164,7 @@ public sealed class PluginManager : IAsyncDisposable
                 throw new InvalidOperationException($"Plugin '{pluginId}' has an invalid manifest and cannot be changed.");
             }
 
-            if (entry.IsEnabled == isEnabled && (!isEnabled || loadedPlugins.ContainsKey(entry.Id)))
+            if (entry.IsEnabled == isEnabled && (!isEnabled || IsPluginLoaded(entry.Id)))
             {
                 return ToInfo(entry);
             }
@@ -326,6 +351,14 @@ public sealed class PluginManager : IAsyncDisposable
 
         if (manifest.Ui.Enabled)
         {
+            string entryPage = manifest.Ui.EntryPage.Replace('\\', '/');
+            if (!entryPage.StartsWith("view/", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetExtension(entryPage), ".html", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(
+                    $"Plugin '{manifest.Id}' UI entry page must be an HTML file inside its view folder.");
+            }
+
             ResolvePluginFilePath(pluginDirectory, manifest.Ui.EntryPage, "ui.entryPage");
             ResolvePluginFilePath(pluginDirectory, manifest.Ui.Icon, "ui.icon");
         }
@@ -378,7 +411,10 @@ public sealed class PluginManager : IAsyncDisposable
                 new PluginContext(manifest.Id, dataDirectory),
                 cancellationToken);
 
-            loadedPlugins.Add(entry.Id, loadedPlugin);
+            lock (loadedPluginsLock)
+            {
+                loadedPlugins.Add(entry.Id, loadedPlugin);
+            }
             loadedPlugin = null;
             SetStatus(entry, PluginRuntimeStatus.Running, error: null);
         }
@@ -424,7 +460,13 @@ public sealed class PluginManager : IAsyncDisposable
         CancellationToken cancellationToken,
         bool shuttingDown)
     {
-        if (!loadedPlugins.Remove(entry.Id, out LoadedPlugin? loadedPlugin))
+        LoadedPlugin? loadedPlugin;
+        lock (loadedPluginsLock)
+        {
+            loadedPlugins.Remove(entry.Id, out loadedPlugin);
+        }
+
+        if (loadedPlugin is null)
         {
             if (!shuttingDown && !entry.IsEnabled)
             {
@@ -459,6 +501,14 @@ public sealed class PluginManager : IAsyncDisposable
                 entry,
                 shuttingDown ? PluginRuntimeStatus.Stopped : PluginRuntimeStatus.Disabled,
                 error: null);
+        }
+    }
+
+    private bool IsPluginLoaded(string pluginId)
+    {
+        lock (loadedPluginsLock)
+        {
+            return loadedPlugins.ContainsKey(pluginId);
         }
     }
 

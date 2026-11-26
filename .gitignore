@@ -11,4 +11,9 @@ releases/*.exe
 diff.txt
 .VSCodeCounter
 capture.wav
-Plugins
+!Plugins/
+Plugins/*
+!Plugins/HoteKeysPlugin/
+!Plugins/HoteKeysPlugin/**
+Plugins/HoteKeysPlugin/bin/
+Plugins/HoteKeysPlugin/obj/

@@ -1,0 +1,48 @@
+<section class="hotkeys-plugin card" data-plugin-root="de.systemgamemanager.hotkeys">
+    <header class="hotkeys-heading">
+        <div>
+            <h2>HotKeys</h2>
+            <p>Manage custom key combinations for audio settings.</p>
+        </div>
+        <button type="button" data-hotkeys-add>New hotkey</button>
+    </header>
+    <div class="hotkeys-table-wrap">
+        <table class="hotkeys-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Music volume (%)</th>
+                    <th>Game volume (%)</th>
+                    <th>Output device</th>
+                    <th>Description</th>
+                    <th>Key combination</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody data-hotkeys-list></tbody>
+        </table>
+    </div>
+    <div class="hotkeys-modal" data-hotkeys-modal hidden>
+        <section class="hotkeys-modal-content">
+            <button type="button" class="hotkeys-modal-close" data-hotkeys-close aria-label="Close">×</button>
+            <h3>New hotkey</h3>
+            <form data-hotkeys-form>
+                <label>Name <input type="text" name="name" required></label>
+                <label>Music volume (%) <input type="number" name="music" min="0" max="100" value="100"></label>
+                <label>Game volume (%) <input type="number" name="game" min="0" max="100" value="100"></label>
+                <label>Output device <select name="device"></select></label>
+                <label>Description <input type="text" name="description"></label>
+                <label>Key combination
+                    <input type="text" name="keyDisplay" readonly placeholder="Capture a key combination">
+                    <input type="hidden" name="keyCodes">
+                </label>
+                <div class="hotkeys-modal-actions">
+                    <button type="button" data-hotkeys-capture>Capture</button>
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</section>
+<link rel="stylesheet" href="../assets/style/hotkeys.css">
+<script src="../assets/script/hotkeys.js"></script>

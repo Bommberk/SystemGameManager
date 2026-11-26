@@ -26,17 +26,17 @@ in `%LOCALAPPDATA%\SystemGameManager\plugin-settings.json`.
 {
   "id": "de.systemgamemanager.hotkeys",
   "name": "HotKeys",
-  "description": "Verwaltung von globalen Hotkeys",
+  "description": "Manage global hotkeys",
   "author": "SystemGameManager",
   "version": "1.0.0",
   "apiVersion": "1.0",
   "minCoreVersion": "0.6.0",
-  "entryAssembly": "HotKeys.dll",
-  "entryType": "HotKeys.HotKeysPlugin",
+  "entryAssembly": "HotKeysPlugin.dll",
+  "entryType": "HotKeysPlugin.HotKeysPlugin",
   "ui": {
     "enabled": true,
-    "entryPage": "view/pages/settings.html",
-    "icon": "view/assets/icon.png"
+    "entryPage": "view/components/settings.html",
+    "icon": "view/assets/icon.svg"
   }
 }
 ```
@@ -45,7 +45,8 @@ in `%LOCALAPPDATA%\SystemGameManager\plugin-settings.json`.
 The host currently supports plugin API `1.0`; the API version must match exactly.
 `minCoreVersion` is compared to the running SystemGameManager version.
 `entryAssembly`, `ui.entryPage`, and `ui.icon` must resolve to files inside the
-plugin directory. When `ui.enabled` is true, the entry page and icon must exist.
+plugin directory. When `ui.enabled` is true, `entryPage` must be an HTML file
+under `view/`, and both the entry page and icon must exist.
 Invalid manifests and incompatible versions are recorded in the application
 log and plugin status.
 
@@ -58,6 +59,18 @@ application to load it; `StartAsync` sends the device information to the
 configured SmartHome API. Closing the application stops the plugin, while
 closing to the system tray leaves it running with the host.
 
+## Running the HotKeys plugin in development
+
+The HotKeys implementation lives in `Plugins/HoteKeysPlugin` as a separate
+project. It implements the generic `IPluginMessageHandler` contract; the host
+does not contain HotKeys-specific routes or service dependencies. The plugin
+owns its settings fragment, scripts, styles, keyboard hook, and SQLite access.
+Build the project or solution in Debug to copy the assembly, manifest, and
+`view/` files to `%LOCALAPPDATA%\SystemGameManager\Plugins\HotKeysPlugin\`,
+then restart the application. The keyboard hook is started and stopped by the
+plugin lifecycle; plugin startup must run on the WinForms UI thread because it
+owns a message-loop-bound raw-input window.
+
 ## Lifecycle and status
 
 Implement `IPlugin.StartAsync` and `IPlugin.StopAsync`. The context provides the
@@ -68,20 +81,23 @@ The host can retrieve plugin status with `GetPlugins()` and change the
 persisted enabled state with `SetEnabledAsync(pluginId, isEnabled)`. The
 settings UI and WebView integration are not part of this initial manager.
 
-## Host services and plugin UI
+## Plugin UI and messages
 
-Plugins reference the main application project and can call its public classes
-and methods directly; no service-injection layer is required. `PluginContext`
-provides the plugin ID and persistent data directory, not a service container.
-Because plugins run in-process with the application's permissions, they are
-trusted code, not sandboxed extensions. Public APIs should therefore be
-versioned carefully so plugin compatibility remains predictable.
+When `ui.enabled` is true, the host loads the manifest's HTML entry page as a
+fragment in the settings page. Plugin HTML can reference its own scripts and
+styles relative to that file. HTML files under `view/pages/` are discovered as
+standalone pages and added to the sidebar; their scripts and styles resolve
+relative to each page.
 
-The `ui` section is currently parsed, validated, and included in plugin status;
-it does not yet create a navigation item or load the page. The WebView currently
-uses the host application's `api.js` and `WebApiHandler` action dispatcher.
-Plugin UI support should add a host-managed page route and a namespaced message
-dispatcher that verifies the plugin is enabled and routes messages to the
-plugin or public host functionality. A WebView page cannot call C# methods
-directly; it must communicate through this bridge. Plugins should not edit the
-host's `index.html` or `api.js` directly.
+Plugin scripts use `window.pluginUi.request(pluginId, action, data)` to send
+namespaced messages to their `IPluginMessageHandler`, and can publish messages
+to the UI through its `MessageToUi` event. The host routes UI requests only to
+running plugins. Plugins may reference the host project and its public APIs;
+`PluginContext` provides the plugin ID and persistent data directory, not a
+service container. Plugins run in-process with the application's permissions
+and are trusted code, not sandboxed extensions. Public APIs should therefore
+be versioned carefully.
+
+The main application remains usable without the HotKeys plugin. Plugin UI and
+plugin message handling are generic host capabilities; plugins should not edit
+the host's `index.html` or `api.js` directly.
