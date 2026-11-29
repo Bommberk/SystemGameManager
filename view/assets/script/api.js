@@ -85,6 +85,12 @@ const api = {
             data: game
         });
     },
+    openInstallFolder(gameName){
+        window.chrome.webview.postMessage({
+            action: "openInstallFolder",
+            data: gameName
+        });
+    },
     removeGameFromView(game){
         window.chrome.webview.postMessage({
             action: "removeGameFromView",

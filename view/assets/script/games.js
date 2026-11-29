@@ -252,8 +252,7 @@ function launchGame(gameName)
 }
 function openInstallFolder(gameName)
 {
-    alert("Opening install folder for game: " + getGameBySerializedName(gameName).Name);
-    alert("This feature is not yet implemented.");
+    api.openInstallFolder(gameName);
 }
 function removeGameFromView(gameName)
 {

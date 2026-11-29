@@ -2,6 +2,7 @@ namespace SystemGameManager.Handler;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Diagnostics;
 using Microsoft.Web.WebView2.WinForms;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Games.Service;
@@ -41,7 +42,12 @@ public static class WebApiHandler
                 else if (request.Action == "findGameImageOnPc")
                 {
                     await FindGameImageOnPc(request, web);
-                }else if(request.Action == "removeGameFromView")
+                }
+                else if (request.Action == "openInstallFolder")
+                {
+                    OpenInstallFolder(request);
+                }
+                else if(request.Action == "removeGameFromView")
                 {
                     await RemoveGameFromView(request);
                 }
@@ -286,6 +292,37 @@ public static class WebApiHandler
             });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ErrorHandler.Handle(exception, ErrorSeverity.Error);
+        }
+    }
+
+    private static void OpenInstallFolder(ApiRequest request)
+    {
+        string? gameName = request.Data is JsonElement { ValueKind: JsonValueKind.String } data
+            ? data.GetString()
+            : null;
+        Game? game = string.IsNullOrWhiteSpace(gameName)
+            ? null
+            : Game.GetGames().FirstOrDefault(game => game.SerializedGameName == gameName);
+
+        if (game is null || string.IsNullOrWhiteSpace(game.InstallFolderPath)
+            || !Path.IsPathFullyQualified(game.InstallFolderPath) || !Directory.Exists(game.InstallFolderPath))
+        {
+            MessageBox.Show("Der Installationsordner des Spiels wurde nicht gefunden.", "Ordner öffnen",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = game.InstallFolderPath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             ErrorHandler.Handle(exception, ErrorSeverity.Error);
         }
