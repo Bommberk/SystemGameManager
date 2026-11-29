@@ -79,6 +79,7 @@ public partial class MainForm : Form
                     viewRoot,
                     CoreWebView2HostResourceAccessKind.Allow);
 
+                WebApiHandler.PreparePluginUiHosts(web, pluginManager);
                 ConfigureLocalImageRequests(web.CoreWebView2);
                 await ConfigureWebViewDiagnostics(web.CoreWebView2);
                 var pluginStartupQueued = false;
@@ -164,7 +165,7 @@ public partial class MainForm : Form
         {
             await pluginManager.StartAsync();
             await web.CoreWebView2.ExecuteScriptAsync(
-                "window.pluginUi?.loadPages(); window.pluginUi?.loadSettingsComponents();");
+                "window.pluginUi.loadPlugins();");
         }
         catch (Exception ex)
         {

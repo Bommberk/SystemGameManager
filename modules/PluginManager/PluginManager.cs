@@ -7,6 +7,7 @@ public sealed class PluginManager : IAsyncDisposable
 {
     private const string ManifestFileName = "plugin.json";
     public const string CurrentApiVersion = "1.0";
+    public const string UiEntryScript = "router.js";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -129,10 +130,39 @@ public sealed class PluginManager : IAsyncDisposable
         lock (entriesLock)
         {
             return entries.TryGetValue(pluginId, out PluginEntry? entry)
-                && entry.Manifest?.Ui.Enabled == true
-                    ? entry.Directory
-                    : null;
+                ? entry.Directory
+                : null;
         }
+    }
+
+    public IReadOnlyList<(string Id, string Directory)> GetPluginUiDirectories()
+    {
+        var plugins = new List<(string Id, string Directory)>();
+        if (!Directory.Exists(pluginsDirectory))
+        {
+            return plugins;
+        }
+
+        foreach (string directory in Directory.EnumerateDirectories(pluginsDirectory)
+                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!File.Exists(Path.Combine(directory, "view", "assets", "script", UiEntryScript)))
+            {
+                continue;
+            }
+
+            try
+            {
+                PluginManifest manifest = ReadAndValidateManifest(directory);
+                plugins.Add((manifest.Id, directory));
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            }
+        }
+
+        return plugins;
     }
 
     public async Task<PluginInfo> SetEnabledAsync(
@@ -342,25 +372,6 @@ public sealed class PluginManager : IAsyncDisposable
         if (!string.Equals(Path.GetExtension(assemblyPath), ".dll", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("EntryAssembly must point to a .dll file.");
-        }
-
-        if (manifest.Ui is null)
-        {
-            throw new InvalidDataException($"Plugin '{manifest.Id}' must define a ui object.");
-        }
-
-        if (manifest.Ui.Enabled)
-        {
-            string entryPage = manifest.Ui.EntryPage.Replace('\\', '/');
-            if (!entryPage.StartsWith("view/", StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(Path.GetExtension(entryPage), ".html", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException(
-                    $"Plugin '{manifest.Id}' UI entry page must be an HTML file inside its view folder.");
-            }
-
-            ResolvePluginFilePath(pluginDirectory, manifest.Ui.EntryPage, "ui.entryPage");
-            ResolvePluginFilePath(pluginDirectory, manifest.Ui.Icon, "ui.icon");
         }
 
         return manifest;
@@ -580,7 +591,6 @@ public sealed class PluginManager : IAsyncDisposable
             entry.Manifest?.Version ?? string.Empty,
             entry.Manifest?.ApiVersion ?? string.Empty,
             entry.Manifest?.MinCoreVersion ?? string.Empty,
-            entry.Manifest?.Ui ?? new PluginUiManifest(),
             entry.IsEnabled,
             entry.Status,
             entry.Error);

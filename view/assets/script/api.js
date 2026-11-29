@@ -175,17 +175,8 @@ window.apiResponse = function (response) {
                 detectedWallpaperInfo = response.data;
                 handleDetectedWallpaperInfo(detectedWallpaperInfo);
                 break;
-            case "getPluginUiComponents":
-                window.pluginUi?.loadComponents(response.data);
-                break;
-            case "getPluginPages":
-                window.pluginUi?.populatePages(response.data);
-                break;
-            case "getPluginPage":
-                window.pluginUi?.loadStandalonePage(response.data);
-                break;
-            case "pluginPageLoadFailed":
-                window.pluginUi?.showError(response.data.Error);
+            case "getPluginScripts":
+                window.pluginUi.loadScripts(response.data);
                 break;
             case "pluginMessageResponse":
                 window.pluginUi?.resolveMessage(response.data);

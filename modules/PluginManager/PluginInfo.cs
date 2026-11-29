@@ -16,7 +16,6 @@ public sealed record PluginInfo(
     string Version,
     string ApiVersion,
     string MinCoreVersion,
-    PluginUiManifest Ui,
     bool IsEnabled,
     PluginRuntimeStatus Status,
     string? Error);

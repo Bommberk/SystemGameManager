@@ -19,15 +19,4 @@ public sealed class PluginManifest
     public string EntryAssembly { get; init; } = string.Empty;
 
     public string EntryType { get; init; } = string.Empty;
-
-    public PluginUiManifest Ui { get; init; } = new();
-}
-
-public sealed class PluginUiManifest
-{
-    public bool Enabled { get; init; }
-
-    public string EntryPage { get; init; } = string.Empty;
-
-    public string Icon { get; init; } = string.Empty;
 }

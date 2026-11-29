@@ -180,13 +180,3 @@
     }
 
 }
-
-.plugin-settings[hidden] {
-    display: none !important;
-}
-
-.plugin-settings-content {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}

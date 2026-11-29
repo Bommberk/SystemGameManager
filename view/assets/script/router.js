@@ -1,8 +1,13 @@
+window.currentPage = null;
+let pageRequestSequence = 0;
+
 async function loadPage(page) 
 {
-    window.pluginUi?.unmount();
+    const requestSequence = ++pageRequestSequence;
     const response = await fetch(`pages/${page}.html`);
+    if (!response.ok) throw new Error(`Could not load page ${page}: ${response.status}`);
     const html = await response.text();
+    if (requestSequence !== pageRequestSequence) return;
 
     document.getElementById("page").innerHTML = html;
     updateActiveThemeButton();
@@ -17,9 +22,8 @@ async function loadPage(page)
     handleLaunchers();
     handleUserSettings(userSettings);
     handleDetectedWallpaperInfo(detectedWallpaperInfo);
-    if (page === "settings") {
-        window.pluginUi?.loadSettingsComponents();
-    }
+    window.currentPage = page;
+    window.dispatchEvent(new CustomEvent("page-loaded", { detail: { page } }));
 }
 
 async function loadSidebar()
@@ -28,7 +32,6 @@ async function loadSidebar()
     const html = await response.text();
 
     document.getElementById("sidebar").innerHTML = html;
-    window.pluginUi?.loadPages();
 }
 
 let isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;

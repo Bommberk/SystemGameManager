@@ -86,6 +86,32 @@ public static class WebApiHandler
         };
     }
 
+    public static void PreparePluginUiHosts(WebView2 web, PluginManager pluginManager)
+    {
+        IReadOnlyList<(string Id, string Directory)> directories;
+        try
+        {
+            directories = pluginManager.GetPluginUiDirectories();
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            return;
+        }
+
+        foreach ((string pluginId, string directory) in directories)
+        {
+            try
+            {
+                MapPluginVirtualHost(web, pluginId, directory);
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            }
+        }
+    }
+
     private static async Task setMethod(ApiRequest request, Action<User>? onUserSettingsUpdated)
     {
         switch (request.Action)
@@ -135,14 +161,8 @@ public static class WebApiHandler
             case "getScreenForGame":
                 await GetScreenForGame(request, web);
                 break;
-            case "getPluginUiComponents":
-                await GetPluginUiComponents(web);
-                break;
-            case "getPluginPages":
-                await GetPluginPages(web);
-                break;
-            case "getPluginPage":
-                await GetPluginPage(request, web);
+            case "getPluginScripts":
+                await GetPluginScripts(web);
                 break;
             case "getUserSettings":
                 await GetUserSettings(web);
@@ -399,35 +419,38 @@ public static class WebApiHandler
         });
     }
 
-    private static async Task GetPluginUiComponents(WebView2 web)
+    private static async Task GetPluginScripts(WebView2 web)
     {
-        var components = new List<object>();
-        foreach (PluginInfo plugin in GetRunningUiPlugins())
+        var scripts = new List<object>();
+        foreach (PluginInfo plugin in GetRunningPlugins())
         {
             try
             {
-                string pluginDirectory = GetPluginUiDirectory(plugin.Id);
-                string hostName = MapPluginVirtualHost(web, plugin.Id, pluginDirectory);
-                string entryPage = plugin.Ui.EntryPage;
-                string entryPath = Path.Combine(pluginDirectory, entryPage);
+                string pluginDirectory = pluginManager?.GetPluginDirectory(plugin.Id)
+                    ?? throw new InvalidOperationException($"Plugin '{plugin.Id}' directory is unavailable.");
+                string entryPath = Path.Combine(pluginDirectory, "view", "assets", "script", PluginManager.UiEntryScript);
+                if (!File.Exists(entryPath))
+                {
+                    continue;
+                }
+
+                string hostName = GetPreparedPluginVirtualHost(plugin.Id, pluginDirectory);
                 IPluginMessageHandler? handler = pluginManager?.GetPlugin<IPluginMessageHandler>(plugin.Id);
                 if (handler is not null)
                 {
                     SubscribeToPluginMessages(web, plugin.Id, handler);
                 }
-
-                components.Add(new
+                scripts.Add(new
                 {
                     PluginId = plugin.Id,
                     plugin.Name,
-                    BaseUri = GetPluginResourceBaseUri(hostName, entryPage["view/".Length..]),
-                    Html = await File.ReadAllTextAsync(entryPath)
+                    Url = $"https://{hostName}/assets/script/{PluginManager.UiEntryScript}"
                 });
             }
             catch (Exception ex)
             {
                 ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
-                components.Add(new
+                scripts.Add(new
                 {
                     PluginId = plugin.Id,
                     plugin.Name,
@@ -436,111 +459,7 @@ public static class WebApiHandler
             }
         }
 
-        await Send(web, "getPluginUiComponents", components);
-    }
-
-    private static async Task GetPluginPages(WebView2 web)
-    {
-        var pluginsWithPages = new List<object>();
-        foreach (PluginInfo plugin in GetRunningUiPlugins())
-        {
-            try
-            {
-                string pluginDirectory = GetPluginUiDirectory(plugin.Id);
-                string hostName = MapPluginVirtualHost(web, plugin.Id, pluginDirectory);
-                string viewDirectory = Path.Combine(pluginDirectory, "view");
-                string pagesDirectory = Path.Combine(viewDirectory, "pages");
-                if (!Directory.Exists(pagesDirectory))
-                {
-                    continue;
-                }
-
-                var pages = Directory.EnumerateFiles(pagesDirectory, "*.html", SearchOption.AllDirectories)
-                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-                    .Select(path => new
-                    {
-                        Path = Path.GetRelativePath(viewDirectory, path).Replace('\\', '/'),
-                        Title = Path.GetFileNameWithoutExtension(path)
-                    })
-                    .ToArray();
-                if (pages.Length == 0)
-                {
-                    continue;
-                }
-
-                pluginsWithPages.Add(new
-                {
-                    PluginId = plugin.Id,
-                    plugin.Name,
-                    HostName = hostName,
-                    Pages = pages
-                });
-            }
-            catch (Exception ex)
-            {
-                ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
-            }
-        }
-
-        await Send(web, "getPluginPages", pluginsWithPages);
-    }
-
-    private static async Task GetPluginPage(ApiRequest request, WebView2 web)
-    {
-        PluginPageRequest? pageRequest;
-        try
-        {
-            pageRequest = JsonSerializer.Deserialize<PluginPageRequest>(
-                GetJson(request.Data),
-                PluginMessageJsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
-            await Send(web, "pluginPageLoadFailed", new { Error = "The plugin page request is invalid." });
-            return;
-        }
-
-        PluginInfo? plugin = GetRunningUiPlugins().FirstOrDefault(info =>
-            string.Equals(info.Id, pageRequest?.PluginId, StringComparison.OrdinalIgnoreCase));
-        if (plugin is null || string.IsNullOrWhiteSpace(pageRequest?.PagePath))
-        {
-            await Send(web, "pluginPageLoadFailed", new { Error = "The requested plugin page is unavailable." });
-            return;
-        }
-
-        try
-        {
-            string pluginDirectory = GetPluginUiDirectory(plugin.Id);
-            string viewDirectory = Path.GetFullPath(Path.Combine(pluginDirectory, "view"));
-            string pagesDirectory = Path.GetFullPath(Path.Combine(viewDirectory, "pages"));
-            string pagePath = Path.GetFullPath(Path.Combine(
-                viewDirectory,
-                pageRequest.PagePath.Replace('/', Path.DirectorySeparatorChar)));
-            string relativePagePath = Path.GetRelativePath(pagesDirectory, pagePath);
-            if (relativePagePath == ".."
-                || relativePagePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                || Path.IsPathRooted(relativePagePath)
-                || !string.Equals(Path.GetExtension(pagePath), ".html", StringComparison.OrdinalIgnoreCase)
-                || !File.Exists(pagePath))
-            {
-                throw new InvalidDataException("The requested page must be an HTML file inside the plugin's view/pages folder.");
-            }
-
-            string hostName = MapPluginVirtualHost(web, plugin.Id, pluginDirectory);
-            await Send(web, "getPluginPage", new
-            {
-                PluginId = plugin.Id,
-                Title = Path.GetFileNameWithoutExtension(pagePath),
-                BaseUri = GetPluginResourceBaseUri(hostName, pageRequest.PagePath),
-                Html = await File.ReadAllTextAsync(pagePath)
-            });
-        }
-        catch (Exception ex)
-        {
-            ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
-            await Send(web, "pluginPageLoadFailed", new { Error = ex.Message });
-        }
+        await Send(web, "getPluginScripts", scripts);
     }
 
     private static async Task HandlePluginMessage(ApiRequest request, WebView2 web)
@@ -608,19 +527,12 @@ public static class WebApiHandler
         }
     }
 
-    private static PluginInfo[] GetRunningUiPlugins()
+    private static PluginInfo[] GetRunningPlugins()
     {
         return pluginManager?.GetPlugins()
             .Where(plugin => plugin.IsEnabled
-                && plugin.Status == PluginRuntimeStatus.Running
-                && plugin.Ui.Enabled)
+                && plugin.Status == PluginRuntimeStatus.Running)
             .ToArray() ?? [];
-    }
-
-    private static string GetPluginUiDirectory(string pluginId)
-    {
-        return pluginManager?.GetPluginDirectory(pluginId)
-            ?? throw new InvalidOperationException($"Plugin '{pluginId}' does not provide an enabled UI.");
     }
 
     private static string MapPluginVirtualHost(WebView2 web, string pluginId, string pluginDirectory)
@@ -647,21 +559,28 @@ public static class WebApiHandler
         return hostName;
     }
 
+    private static string GetPreparedPluginVirtualHost(string pluginId, string pluginDirectory)
+    {
+        string hostName = GetPluginVirtualHostName(pluginId);
+        string viewDirectory = Path.GetFullPath(Path.Combine(pluginDirectory, "view"));
+        lock (pluginVirtualHostLock)
+        {
+            if (!pluginVirtualHostMappings.TryGetValue(hostName, out string? mappedDirectory)
+                || !string.Equals(mappedDirectory, viewDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"Plugin UI host for '{pluginId}' was not prepared before navigation. Restart the application after installing the plugin.");
+            }
+        }
+        return hostName;
+    }
+
     private static string GetPluginVirtualHostName(string pluginId)
     {
         string slug = string.Concat(pluginId.ToLowerInvariant()
             .Select(character => char.IsAsciiLetterOrDigit(character) ? character : '-'));
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pluginId)))[..12].ToLowerInvariant();
         return $"plugin-{slug}-{hash}";
-    }
-
-    private static string GetPluginResourceBaseUri(string hostName, string relativePath)
-    {
-        string? directory = Path.GetDirectoryName(relativePath);
-        string path = string.IsNullOrWhiteSpace(directory)
-            ? string.Empty
-            : directory.Replace('\\', '/').Trim('/');
-        return $"https://{hostName}/{path}/";
     }
 
     private static void SubscribeToPluginMessages(WebView2 web, string pluginId, IPluginMessageHandler plugin)
@@ -788,12 +707,6 @@ public static class WebApiHandler
         public string RequestId { get; set; } = string.Empty;
         public string Action { get; set; } = string.Empty;
         public JsonElement Data { get; set; }
-    }
-
-    private sealed class PluginPageRequest
-    {
-        public string PluginId { get; set; } = string.Empty;
-        public string PagePath { get; set; } = string.Empty;
     }
 
     private sealed class FrontendErrorRequest

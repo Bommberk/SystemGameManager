@@ -32,21 +32,14 @@ in `%LOCALAPPDATA%\SystemGameManager\plugin-settings.json`.
   "apiVersion": "1.0",
   "minCoreVersion": "0.6.0",
   "entryAssembly": "HotKeysPlugin.dll",
-  "entryType": "HotKeysPlugin.HotKeysPlugin",
-  "ui": {
-    "enabled": true,
-    "entryPage": "view/components/settings.html",
-    "icon": "view/assets/icon.svg"
-  }
+  "entryType": "HotKeysPlugin.HotKeysPlugin"
 }
 ```
 
 `version`, `apiVersion`, and `minCoreVersion` use the .NET `Version` format.
 The host currently supports plugin API `1.0`; the API version must match exactly.
 `minCoreVersion` is compared to the running SystemGameManager version.
-`entryAssembly`, `ui.entryPage`, and `ui.icon` must resolve to files inside the
-plugin directory. When `ui.enabled` is true, `entryPage` must be an HTML file
-under `view/`, and both the entry page and icon must exist.
+`entryAssembly` must resolve to a file inside the plugin directory.
 Invalid manifests and incompatible versions are recorded in the application
 log and plugin status.
 
@@ -61,10 +54,12 @@ closing to the system tray leaves it running with the host.
 
 ## Running the HotKeys plugin in development
 
-The HotKeys implementation lives in `Plugins/HoteKeysPlugin` as a separate
+The HotKeys implementation lives in `Plugins/HotKeysPlugin` as a separate
 project. It implements the generic `IPluginMessageHandler` contract; the host
 does not contain HotKeys-specific routes or service dependencies. The plugin
 owns its settings fragment, scripts, styles, keyboard hook, and SQLite access.
+Its `router.js` handles page changes and loads `api.js` for backend messages
+and `app.js` for settings UI logic.
 Build the project or solution in Debug to copy the assembly, manifest, and
 `view/` files to `%LOCALAPPDATA%\SystemGameManager\Plugins\HotKeysPlugin\`,
 then restart the application. The keyboard hook is started and stopped by the
@@ -78,16 +73,24 @@ plugin ID and its persistent data directory. Plugins are enabled by default;
 user overrides are persisted separately from the plugin files.
 
 The host can retrieve plugin status with `GetPlugins()` and change the
-persisted enabled state with `SetEnabledAsync(pluginId, isEnabled)`. The
-settings UI and WebView integration are not part of this initial manager.
+persisted enabled state with `SetEnabledAsync(pluginId, isEnabled)`.
 
 ## Plugin UI and messages
 
-When `ui.enabled` is true, the host loads the manifest's HTML entry page as a
-fragment in the settings page. Plugin HTML can reference its own scripts and
-styles relative to that file. HTML files under `view/pages/` are discovered as
-standalone pages and added to the sidebar; their scripts and styles resolve
-relative to each page.
+For each running plugin, the host loads `view/assets/script/router.js` if that
+file exists. Plugins without a UI do not need this file. The manifest has no
+`ui` section. Plugins that used the previous HTML entry point must be updated
+to provide `router.js`; pages and sidebar entries are no longer added automatically.
+Plugin resource hosts are prepared before the main page loads; restart the
+application after installing a plugin with a UI.
+
+The plugin's script owns its UI: it may load its other files and insert elements
+into the main application. Use `document.currentScript.src` during startup as
+the base URL for plugin resources. The router sets `window.currentPage` after
+loading a page and dispatches `page-loaded` with `event.detail.page`. Register
+the listener and then check `window.currentPage`, since the plugin can start
+after the first page was loaded. Plugins are responsible for cleaning up
+when the page changes and for handling asynchronous loads that finish late.
 
 Plugin scripts use `window.pluginUi.request(pluginId, action, data)` to send
 namespaced messages to their `IPluginMessageHandler`, and can publish messages
