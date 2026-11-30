@@ -8,7 +8,7 @@ using SystemGameManager.Handler;
 
 public class Updater
 {
-    public async Task AutoUpdate()
+    public async Task AutoUpdate(Action<string>? reportStatus = null)
     {
         try
         {
@@ -21,12 +21,15 @@ public class Updater
             if (!mgr.IsInstalled)
                 return;
 
+            reportStatus?.Invoke("Checking for updates...");
             var update = await mgr.CheckForUpdatesAsync();
 
             if (update == null)
                 return;
 
+            reportStatus?.Invoke("Downloading update...");
             await mgr.DownloadUpdatesAsync(update);
+            reportStatus?.Invoke("Applying update and restarting...");
             mgr.ApplyUpdatesAndRestart(update);
         }
         catch (Exception ex)
