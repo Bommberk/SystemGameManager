@@ -1,23 +1,20 @@
 namespace SystemGameManager;
 
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using SystemGameManager.AudioManager.Controller;
 using SystemGameManager.Database.Controller;
 using SystemGameManager.Games.Controller;
 using SystemGameManager.Games.Entity;
-using SystemGameManager.Pc.Controller;
 using SystemGameManager.Handler;
-using GameEntity = SystemGameManager.Games.Entity.Game;
-using System;
-using System.Threading;
-using System.Windows.Forms;
-using Velopack;
-using System.Threading.Tasks;
-using SystemGameManager.Service;
-using SystemGameManager.View2;
-using System.Net.Http;
 using SystemGameManager.Plugin;
 using SystemGameManager.Plugin.HotKeys;
-using SystemGameManager.AudioManager.Controller;
+using SystemGameManager.Service;
+using SystemGameManager.View2;
 using UserEntity = SystemGameManager.User.Entity.User;
+using Velopack;
 
 internal static class Program
 {
@@ -53,36 +50,40 @@ internal static class Program
                 return;
             }
 
-            var isConsole = args.Length > 0 && args[0] == "--console";
-            var startInBackground = args.Any(arg => string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase));
-            if (!isConsole && !startInBackground)
-            {
-                RunWithStartupWindow(args, activationWindow);
-                return;
-            }
-
-            new Updater().AutoUpdate().GetAwaiter().GetResult();
-
-            if (isConsole)
-            {
-                RunConsole(activationWindow);
-            }
-            else
-            {
-                PrepareApplication(args);
-                RunForm(startInBackground, activationWindow);
-            }
+            StartApplication(args, activationWindow);
         }
         catch (Exception ex)
         {
             ErrorHandler.Handle(ex, ErrorSeverity.Fatal);
         }
+    }
 
+    private static void StartApplication(string[] args, SingleInstanceWindow activationWindow)
+    {
+        var isConsole = args.Length > 0 && args[0] == "--console";
+        var startInBackground = args.Any(arg => string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase));
+        if (!isConsole && !startInBackground)
+        {
+            RunWithStartupWindow(args, activationWindow);
+            return;
+        }
+
+        new Updater().AutoUpdate().GetAwaiter().GetResult();
+
+        if (isConsole)
+        {
+            RunConsole(activationWindow);
+        }
+        else
+        {
+            PrepareApplication(args);
+            RunForm(startInBackground, activationWindow);
+        }
     }
 
     private static void RunConsole(SingleInstanceWindow activationWindow)
     {
-        GetInfoAsync();
+        WriteInfo();
 
         Console.WriteLine("Audio-Monitoring läuft. Mit Strg+C beenden.");
         var gameAudioController = new GameAudioController();
@@ -178,7 +179,7 @@ internal static class Program
     {
         if (GlobalConfig.Settings.AppConfig.Environment != "dev")
         {
-            GetInfoAsync();
+            WriteInfo();
             try
             {
                 var smarthomeApi = new SmarthomeApi();
@@ -192,7 +193,7 @@ internal static class Program
         }
         else if (args.Length > 0 && args[0] == "--infos")
         {
-            GetInfoAsync();
+            WriteInfo();
         }
     }
 
@@ -232,7 +233,7 @@ internal static class Program
         Console.ResetColor();
     }
 
-    private static void GetInfoAsync()
+    private static void WriteInfo()
     {
         var dbController = new DatabaseController();
         var gameInfo = new GameInfoController();
