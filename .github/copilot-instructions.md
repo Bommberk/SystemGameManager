@@ -39,3 +39,12 @@ Kurze Beschreibung
 ### 1) Feature 1
 - Inhalt
 - usw.
+
+
+
+## Generelles verhalten
+###  Keine Änderungen ohne Anweisung
+- Bevor änderungen statt finden, soll erst drüber gesprochen werden was gemacht werden soll, wie e gemacht werden soll und welche Ändeungen dann vorliegen werden.
+- Wenn nach der Absprache bspw. die anweisung kommt die klare anweisung kommt das besprochen umzusetzen, wie z.b. "alles klar bitte bearbeiten" oder "bitte umsetzen" oder so was in der Art, darf erst danach mit den Änderungen begonnen werden.
+- Es darf dann natürlich jede Datei im Projekt bearbeitet werden, sofern die vorherige Absprache und Anweisung erfolgt ist.
+- Falls rückfragen kommen oder Unklarheiten bestehen, sollen diese vor Beginn der nächsten Änderungen geklärt werden.

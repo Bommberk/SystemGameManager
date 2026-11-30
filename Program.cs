@@ -1,23 +1,20 @@
 namespace SystemGameManager;
 
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using SystemGameManager.AudioManager.Controller;
 using SystemGameManager.Database.Controller;
 using SystemGameManager.Games.Controller;
 using SystemGameManager.Games.Entity;
-using SystemGameManager.Pc.Controller;
 using SystemGameManager.Handler;
-using GameEntity = SystemGameManager.Games.Entity.Game;
-using System;
-using System.Threading;
-using System.Windows.Forms;
-using Velopack;
-using System.Threading.Tasks;
-using SystemGameManager.Service;
-using SystemGameManager.View2;
-using System.Net.Http;
 using SystemGameManager.Plugin;
 using SystemGameManager.Plugin.HotKeys;
-using SystemGameManager.AudioManager.Controller;
+using SystemGameManager.Service;
+using SystemGameManager.View2;
 using UserEntity = SystemGameManager.User.Entity.User;
+using Velopack;
 
 internal static class Program
 {
@@ -53,36 +50,40 @@ internal static class Program
                 return;
             }
 
-            var isConsole = args.Length > 0 && args[0] == "--console";
-            var startInBackground = args.Any(arg => string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase));
-            if (!isConsole && !startInBackground)
-            {
-                RunWithStartupWindow(args, activationWindow);
-                return;
-            }
-
-            new Updater().AutoUpdate().GetAwaiter().GetResult();
-
-            if (isConsole)
-            {
-                RunConsole(activationWindow);
-            }
-            else
-            {
-                PrepareApplication(args);
-                RunForm(startInBackground, activationWindow);
-            }
+            StartApplication(args, activationWindow);
         }
         catch (Exception ex)
         {
             ErrorHandler.Handle(ex, ErrorSeverity.Fatal);
         }
+    }
 
+    private static void StartApplication(string[] args, SingleInstanceWindow activationWindow)
+    {
+        var isConsole = args.Length > 0 && args[0] == "--console";
+        var startInBackground = args.Any(arg => string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase));
+        if (!isConsole && !startInBackground)
+        {
+            RunWithStartupWindow(args, activationWindow);
+            return;
+        }
+
+        new Updater().AutoUpdate().GetAwaiter().GetResult();
+
+        if (isConsole)
+        {
+            RunConsole(activationWindow);
+        }
+        else
+        {
+            PrepareApplication(args);
+            RunForm(startInBackground, activationWindow);
+        }
     }
 
     private static void RunConsole(SingleInstanceWindow activationWindow)
     {
-        GetInfoAsync();
+        WriteInfo();
 
         Console.WriteLine("Audio-Monitoring läuft. Mit Strg+C beenden.");
         var gameAudioController = new GameAudioController();
@@ -111,18 +112,51 @@ internal static class Program
 
     private static void RunWithStartupWindow(string[] args, SingleInstanceWindow activationWindow)
     {
-        var startupForm = CreateStartupForm();
+        var startupForm = CreateStartupForm(out var statusLabel);
         using var context = new ApplicationContext(startupForm);
+        Task? smartHomeTask = null;
+        var currentStatus = "Starting System Game Manager...";
+
+        void SetStatus(string status)
+        {
+            currentStatus = status;
+            statusLabel.Text = status + (smartHomeTask is { IsCompleted: false }
+                ? "\nSending startup information to smart home..."
+                : "");
+            statusLabel.Refresh();
+        }
+
+        async Task ObserveSmartHomeAsync(Task task)
+        {
+            try
+            {
+                await task;
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning, showDialog: false);
+            }
+            finally
+            {
+                if (!startupForm.IsDisposed)
+                    SetStatus(currentStatus);
+            }
+        }
 
         startupForm.Shown += (_, _) => activationWindow.Ready();
         startupForm.Shown += async (_, _) =>
         {
             try
             {
-                await new Updater().AutoUpdate();
-                await Task.Run(() => PrepareApplication(args));
+                await new Updater().AutoUpdate(SetStatus);
+                SetStatus("Preparing application...");
+                await Task.Run(() => PrepareApplication(args, task => smartHomeTask = task));
 
+                SetStatus("Loading user settings...");
+                if (smartHomeTask is not null)
+                    _ = ObserveSmartHomeAsync(smartHomeTask);
                 var userSettings = await Task.Run(UserEntity.GetUser);
+                SetStatus("Initializing application interface...");
                 var mainForm = new MainForm(userSettings: userSettings);
                 mainForm.Opacity = 0;
                 mainForm.Show();
@@ -141,15 +175,16 @@ internal static class Program
         Application.Run(context);
     }
 
-    private static void PrepareApplication(string[] args)
+    private static void PrepareApplication(string[] args, Action<Task>? onSmartHomeStarted = null)
     {
         if (GlobalConfig.Settings.AppConfig.Environment != "dev")
         {
-            GetInfoAsync();
+            WriteInfo();
             try
             {
                 var smarthomeApi = new SmarthomeApi();
-                smarthomeApi.SendDeviceInfoAsync();
+                var task = smarthomeApi.SendDeviceInfoAsync();
+                onSmartHomeStarted?.Invoke(task);
             }
             catch (Exception ex)
             {
@@ -158,11 +193,11 @@ internal static class Program
         }
         else if (args.Length > 0 && args[0] == "--infos")
         {
-            GetInfoAsync();
+            WriteInfo();
         }
     }
 
-    private static Form CreateStartupForm()
+    private static Form CreateStartupForm(out Label statusLabel)
     {
         var form = new Form
         {
@@ -171,13 +206,20 @@ internal static class Program
             FormBorderStyle = FormBorderStyle.FixedDialog,
             ControlBox = false,
             ShowInTaskbar = false,
-            ClientSize = new Size(320, 80)
+            ClientSize = new Size(420, 110)
         };
-        form.Controls.Add(new Label
+        statusLabel = new Label
         {
             Text = "Starting System Game Manager...",
-            AutoSize = true,
-            Location = new Point(20, 30)
+            Location = new Point(20, 15),
+            Size = new Size(380, 45)
+        };
+        form.Controls.Add(statusLabel);
+        form.Controls.Add(new ProgressBar
+        {
+            Location = new Point(20, 70),
+            Size = new Size(380, 20),
+            Style = ProgressBarStyle.Marquee
         });
         return form;
     }
@@ -191,7 +233,7 @@ internal static class Program
         Console.ResetColor();
     }
 
-    private static void GetInfoAsync()
+    private static void WriteInfo()
     {
         var dbController = new DatabaseController();
         var gameInfo = new GameInfoController();
