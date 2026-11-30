@@ -14,6 +14,7 @@ public partial class MainForm : Form
 {
     private readonly GameAudioController gameAudioController = new ();
     private readonly TaskCompletionSource<bool> initializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Icon applicationIcon;
     private NotifyIcon? notifyIcon;
     private bool isExiting;
     private readonly bool startInBackground;
@@ -26,6 +27,12 @@ public partial class MainForm : Form
         userSettings ??= UserEntity.GetUser();
         UserStartupService.Update(userSettings);
         this.startInBackground = startInBackground && userSettings.EnableBackgroundRunning;
+        applicationIcon = new Icon(Path.Combine(
+            AppContext.BaseDirectory,
+            "assets",
+            "icons",
+            "sysgamemanager_logo.ico"));
+        Icon = applicationIcon;
         UpdateTrayIcon(userSettings.EnableBackgroundRunning);
 
         var web = new WebView2
@@ -112,6 +119,7 @@ public partial class MainForm : Form
                 notifyIcon.ContextMenuStrip?.Dispose();
                 notifyIcon.Dispose();
             }
+            applicationIcon.Dispose();
         };
     }
 
@@ -129,7 +137,7 @@ public partial class MainForm : Form
 
             notifyIcon = new NotifyIcon
             {
-                Icon = SystemIcons.Application,
+                Icon = applicationIcon,
                 Text = "System Game Manager",
                 ContextMenuStrip = menu
             };

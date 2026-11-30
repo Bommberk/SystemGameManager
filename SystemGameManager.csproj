@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Krassheiten.SystemGameManager</RootNamespace>
+    <ApplicationIcon>assets\icons\sysgamemanager_logo.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
