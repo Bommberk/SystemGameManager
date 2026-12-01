@@ -8,9 +8,9 @@ internal sealed class GameAudioController : IDisposable
 
     private bool disposed;
 
-    public GameAudioController()
+    public GameAudioController(ActiveGameStateService activeGameState)
     {
-        gameMonitoringService = new GameAudioMonitoringService();
+        gameMonitoringService = new GameAudioMonitoringService(activeGameState);
         gameMonitoringService.StartAudioMonitoring();
     }
 

@@ -14,8 +14,9 @@ using System.Threading.Tasks;
 using SystemGameManager.Service;
 using SystemGameManager.View2;
 using System.Net.Http;
-using PluginManagerService = SystemGameManager.PluginManager.PluginManager;
 using SystemGameManager.AudioManager.Controller;
+using SystemGameManager.Events;
+using SystemGameManager.Games.Service;
 using UserEntity = SystemGameManager.User.Entity.User;
 
 internal static class Program
@@ -84,8 +85,13 @@ internal static class Program
         GetInfoAsync();
 
         Console.WriteLine("Audio-Monitoring läuft. Mit Strg+C beenden.");
-        var pluginManager = new PluginManagerService(GlobalConfig.Settings.AppConfig.Version);
-        var gameAudioController = new GameAudioController();
+        var eventBus = new EventBus();
+        var activeGameState = new ActiveGameStateService(eventBus);
+        var pluginManager = new SystemGameManager.PluginManager.PluginManager(
+            GlobalConfig.Settings.AppConfig.Version,
+            eventBus,
+            activeGameState);
+        var gameAudioController = new GameAudioController(activeGameState);
 
         Console.CancelKeyPress += (_, eventArgs) =>
         {

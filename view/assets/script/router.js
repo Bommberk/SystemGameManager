@@ -21,7 +21,6 @@ async function loadPage(page)
     handleGames();
     handleLaunchers();
     handleUserSettings(userSettings);
-    handleDetectedWallpaperInfo(detectedWallpaperInfo);
     window.currentPage = page;
     window.dispatchEvent(new CustomEvent("page-loaded", { detail: { page } }));
 }

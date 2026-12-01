@@ -25,7 +25,6 @@ let launchers = [];
  * @property {(string|null)} AudioOutputDevice
  * @property {(string|null)} GameImage
  * @property {(boolean)} IsRemovedFromView
- * @property {(number)} LivelyWallpaperScreen
  */
 /** @type {Game[]} */
 let games = [];
@@ -77,17 +76,6 @@ const api = {
             data: game
         });
     },
-    getScreens(){
-        window.chrome.webview.postMessage({
-            action: "getScreens"
-        });
-    },
-    getScreenForGame(game){
-        window.chrome.webview.postMessage({
-            action: "getScreenForGame",
-            data: game
-        });
-    },
     getUserSettings(){
         window.chrome.webview.postMessage({
             action: "getUserSettings"
@@ -109,33 +97,6 @@ const api = {
         window.chrome.webview.postMessage({
             action: "setUserBackgroundSettings",
             data: settings
-        });
-    },
-    getDetectedWallpaperInfo(){
-        window.chrome.webview.postMessage({
-            action: "getDetectedWallpaperInfo"
-        });
-    },
-    setUserWallpaperSettings(settings){
-        window.chrome.webview.postMessage({
-            action: "setUserWallpaperSettings",
-            data: settings
-        });
-    },
-    selectDefaultWallpaper(){
-        window.chrome.webview.postMessage({
-            action: "selectDefaultWallpaper"
-        });
-    },
-    selectLivelyExe(){
-        window.chrome.webview.postMessage({
-            action: "selectLivelyExe"
-        });
-    },
-    setScreenForGame(game){
-        window.chrome.webview.postMessage({
-            action: "setScreenForGame",
-            data: game
         });
     },
 };
@@ -162,18 +123,8 @@ window.apiResponse = function (response) {
             case "gameImageNotFound":
                 alert(`Kein passendes Bild für "${response.data.GameName}" im Pictures-Ordner gefunden.`);
                 break;
-            case "getScreens":
-                handleScreens(response.data);
-                break;
-            case "getScreenForGame":
-                openSelectWallpaperScreenModal(response.data);
-                break;
             case "getUserSettings":
                 handleUserSettings(response.data);
-                break;
-            case "getDetectedWallpaperInfo":
-                detectedWallpaperInfo = response.data;
-                handleDetectedWallpaperInfo(detectedWallpaperInfo);
                 break;
             case "getPluginScripts":
                 window.pluginUi.loadScripts(response.data);
@@ -201,6 +152,4 @@ function getGameBySerializedName(serializedName)
 api.getGames();
 api.getLaunchers();
 api.getAudioDevices();
-api.getScreens();
 api.getUserSettings();
-api.getDetectedWallpaperInfo();

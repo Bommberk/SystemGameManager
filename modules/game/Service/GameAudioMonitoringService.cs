@@ -4,7 +4,7 @@ using System.Threading;
 using SystemGameManager.AudioManager.Controller;
 using SystemGameManager.AudioManager.Service;
 using SystemGameManager.Games.Entity;
-using SystemGameManager.Plugin;
+using SystemGameManager.Handler;
 
 class GameAudioMonitoringService
 : GameAudioService, IDisposable
@@ -13,6 +13,7 @@ class GameAudioMonitoringService
 
     private System.Threading.Timer? audioMonitorTimer;
     private int isCheckingAudio;
+    private int isMonitoringTick;
     private string? lastAppliedGamePath;
     private int? lastAppliedMusicVolume;
     private int? previousMusicAppVolume;
@@ -20,7 +21,12 @@ class GameAudioMonitoringService
     private string? previousAudioOutputDeviceId;
     private string? lastAppliedAudioOutputDeviceId;
     private readonly AudioManagerController audioManagerController = new();
-    private readonly LivelyWallpaper livelyWallpaper = LivelyWallpaper.Instance;
+    private readonly ActiveGameStateService activeGameState;
+
+    public GameAudioMonitoringService(ActiveGameStateService activeGameState)
+    {
+        this.activeGameState = activeGameState ?? throw new ArgumentNullException(nameof(activeGameState));
+    }
 
     /// <summary>
     /// true, sobald im Audio des aktuell laufenden Spiels Sprache erkannt wird. Läuft pro Spiel,
@@ -35,29 +41,32 @@ class GameAudioMonitoringService
         audioMonitorTimer?.Dispose();
         audioMonitorTimer = new System.Threading.Timer(_ =>
         {
+            if (Interlocked.Exchange(ref isMonitoringTick, 1) == 1)
+            {
+                return;
+            }
+
             try
             {
                 // Einmal pro Tick ermitteln, welches Spiel gerade aktiv ist, damit Lautstärke-Anpassung
                 // und Aufnahme-/Sprecherkennungs-Überwachung konsistent für dasselbe Spiel laufen
                 // (kein hartkodiertes Programm, sondern immer das aktuell aktive Spiel).
                 Game? runningGame = GetGameProcess.GetRunningOpenGame();
+                activeGameState.Update(runningGame);
                 // Ein aktiver Hotkey hat Vorrang vor der Spiel-Erkennung
                 if (!AudioOverrideRegistry.HasActiveOverride)
                 {
                     SetAudioWhenGameStarts(runningGame);
                 }
-                var gameWallpaper = runningGame?.GameImage;
-                if (!string.IsNullOrWhiteSpace(gameWallpaper)
-                    && !File.Exists(gameWallpaper)
-                    && !WallpaperCropper.IsRemoteImageUrl(gameWallpaper))
-                {
-                    gameWallpaper = null;
-                }
                 audioManagerController.StartCaptureMonitoring(runningGame?.ProzessName);
-                livelyWallpaper.SetWallpaperForRunningGame(runningGame, gameWallpaper);
             }
-            catch
+            catch (Exception exception)
             {
+                ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref isMonitoringTick, 0);
             }
         }, null, TimeSpan.Zero, TimeSpan.FromMilliseconds(effectiveInterval));
     }

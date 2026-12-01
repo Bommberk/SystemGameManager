@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using SystemGameManager.Events;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Handler;
 using SystemGameManager.Games.Controller;
+using SystemGameManager.Games.Service;
 using SystemGameManager.PluginManager;
 using SystemGameManager.User.Service;
 using PluginManagerService = SystemGameManager.PluginManager.PluginManager;
@@ -13,7 +15,9 @@ namespace SystemGameManager.View2;
 
 public partial class MainForm : Form
 {
-    private readonly PluginManagerService pluginManager = new(GlobalConfig.Settings.AppConfig.Version);
+    private readonly EventBus eventBus = new();
+    private readonly ActiveGameStateService activeGameState;
+    private readonly PluginManagerService pluginManager;
     private readonly GameAudioController gameAudioController;
     private readonly TaskCompletionSource<bool> initializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private NotifyIcon? notifyIcon;
@@ -27,7 +31,12 @@ public partial class MainForm : Form
 
     public MainForm(bool startInBackground = false, UserEntity? userSettings = null)
     {
-        gameAudioController = new GameAudioController();
+        activeGameState = new ActiveGameStateService(eventBus);
+        pluginManager = new PluginManagerService(
+            GlobalConfig.Settings.AppConfig.Version,
+            eventBus,
+            activeGameState);
+        gameAudioController = new GameAudioController(activeGameState);
         userSettings ??= UserEntity.GetUser();
         UserStartupService.Update(userSettings);
         this.startInBackground = startInBackground && userSettings.EnableBackgroundRunning;

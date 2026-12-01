@@ -1,6 +1,8 @@
 namespace SystemGameManager.PluginManager;
 
 using System.Text.Json;
+using SystemGameManager.Events;
+using SystemGameManager.Games.Service;
 using SystemGameManager.Handler;
 
 public sealed class PluginManager : IAsyncDisposable
@@ -25,12 +27,16 @@ public sealed class PluginManager : IAsyncDisposable
     private readonly string pluginDataDirectory;
     private readonly string enabledStateFilePath;
     private readonly Version applicationVersion;
+    private readonly IEventBus eventBus;
+    private readonly IActiveGameStateSource activeGameState;
     private Dictionary<string, bool> enabledOverrides = new(StringComparer.OrdinalIgnoreCase);
     private bool isStarted;
     private bool isDisposed;
 
     public PluginManager(
         string applicationVersion,
+        IEventBus eventBus,
+        IActiveGameStateSource activeGameState,
         string? pluginsDirectory = null,
         string? pluginDataDirectory = null,
         string? enabledStateFilePath = null)
@@ -42,6 +48,8 @@ public sealed class PluginManager : IAsyncDisposable
         }
 
         this.applicationVersion = parsedVersion;
+        this.eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
+        this.activeGameState = activeGameState ?? throw new ArgumentNullException(nameof(activeGameState));
 
         string appDataDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -419,7 +427,7 @@ public sealed class PluginManager : IAsyncDisposable
             Directory.CreateDirectory(dataDirectory);
             loadedPlugin = loader.Load(entry.Directory, manifest);
             await loadedPlugin.Instance.StartAsync(
-                new PluginContext(manifest.Id, dataDirectory),
+                new PluginContext(manifest.Id, dataDirectory, eventBus, activeGameState),
                 cancellationToken);
 
             lock (loadedPluginsLock)

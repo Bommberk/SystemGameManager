@@ -15,6 +15,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "HotKeysPlugin", "HotKeysPlu
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HotKeysPlugin", "Plugins\HotKeysPlugin\HotKeysPlugin.csproj", "{6C547889-DEBF-4DF2-BEE7-223E7B2E7614}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LivelyWallpaperPlugin", "Plugins\LivelyWallpaperPlugin\LivelyWallpaperPlugin.csproj", "{5CF91C26-0524-498C-BF2A-A203DC6D0F61}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -61,6 +63,18 @@ Global
 		{6C547889-DEBF-4DF2-BEE7-223E7B2E7614}.Release|x64.Build.0 = Release|Any CPU
 		{6C547889-DEBF-4DF2-BEE7-223E7B2E7614}.Release|x86.ActiveCfg = Release|Any CPU
 		{6C547889-DEBF-4DF2-BEE7-223E7B2E7614}.Release|x86.Build.0 = Release|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Debug|x64.Build.0 = Debug|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Debug|x86.Build.0 = Debug|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Release|x64.ActiveCfg = Release|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Release|x64.Build.0 = Release|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Release|x86.ActiveCfg = Release|Any CPU
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -70,6 +84,7 @@ Global
 		{000463EB-E6B7-4D82-8E9B-C114AF5CB254} = {73DF33F3-76B8-B16C-0CFA-86CC9C01230A}
 		{73BB9837-A5DA-8CA6-B435-50318541D758} = {07D57EEB-2F50-60C4-C011-FE4FA775C9A8}
 		{6C547889-DEBF-4DF2-BEE7-223E7B2E7614} = {73BB9837-A5DA-8CA6-B435-50318541D758}
+		{5CF91C26-0524-498C-BF2A-A203DC6D0F61} = {07D57EEB-2F50-60C4-C011-FE4FA775C9A8}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {1804CD82-AD1D-467D-8F79-0765809A10A7}

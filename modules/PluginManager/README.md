@@ -66,11 +66,32 @@ then restart the application. The keyboard hook is started and stopped by the
 plugin lifecycle; plugin startup must run on the WinForms UI thread because it
 owns a message-loop-bound raw-input window.
 
+## Running the Lively Wallpaper plugin in development
+
+The Lively Wallpaper implementation lives in `Plugins/LivelyWallpaperPlugin`.
+It owns wallpaper detection, settings, screen selection, and retrying Lively
+commands. Build `Plugins/LivelyWallpaperPlugin/LivelyWallpaperPlugin.csproj` in
+Debug to copy the assembly, manifest, and UI files into
+`%LOCALAPPDATA%\SystemGameManager\Plugins\LivelyWallpaperPlugin\`.
+
+The host polls the active game as before, but publishes an `ActiveGameChangedEvent`
+only when the state actually changes. The plugin also reads the current snapshot
+when it starts, so a change that occurred while it was stopped is not lost.
+Wallpaper settings are stored in the plugin's data directory.
+
 ## Lifecycle and status
 
 Implement `IPlugin.StartAsync` and `IPlugin.StopAsync`. The context provides the
-plugin ID and its persistent data directory. Plugins are enabled by default;
-user overrides are persisted separately from the plugin files.
+plugin ID, its persistent data directory, the shared application event bus, and a
+read-only active-game state source. Subscribe to an event with
+`context.EventBus.Subscribe<TEvent>(handler)` and dispose the returned subscription
+when it is no longer needed. The event bus is shared with application services;
+`ActiveGameChangedEvent` is one event type, not a plugin-specific event mechanism.
+It delivers notifications synchronously on the publishing thread, while the
+active-game source's snapshot provides the current state. Plugins are enabled by
+default; user overrides are persisted separately from the plugin files.
+Concrete event types belong to their owning module's `Event` directory; the
+shared event bus only publishes and distributes them.
 
 The host can retrieve plugin status with `GetPlugins()` and change the
 persisted enabled state with `SetEnabledAsync(pluginId, isEnabled)`.
@@ -95,11 +116,9 @@ when the page changes and for handling asynchronous loads that finish late.
 Plugin scripts use `window.pluginUi.request(pluginId, action, data)` to send
 namespaced messages to their `IPluginMessageHandler`, and can publish messages
 to the UI through its `MessageToUi` event. The host routes UI requests only to
-running plugins. Plugins may reference the host project and its public APIs;
-`PluginContext` provides the plugin ID and persistent data directory, not a
-service container. Plugins run in-process with the application's permissions
-and are trusted code, not sandboxed extensions. Public APIs should therefore
-be versioned carefully.
+running plugins. Plugins may reference the host project and its public APIs.
+Plugins run in-process with the application's permissions and are trusted code,
+not sandboxed extensions. Public APIs should therefore be versioned carefully.
 
 The main application remains usable without the HotKeys plugin. Plugin UI and
 plugin message handling are generic host capabilities; plugins should not edit
