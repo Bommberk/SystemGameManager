@@ -3,7 +3,7 @@ namespace SystemGameManager.Games.Entity;
 using SystemGameManager.Games.Service;
 using System.Reflection;
 
-class Game
+public class Game
 {
     public const int MUSIC_VOLUME_PERCENT = 50;
     public const int GAME_VOLUME_PERCENT = 100;

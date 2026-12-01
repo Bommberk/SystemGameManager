@@ -4,12 +4,13 @@ using SystemGameManager.Games.Service;
 
 internal sealed class GameAudioController : IDisposable
 {
-    private readonly GameAudioMonitoringService gameMonitoringService = new();
+    private readonly GameAudioMonitoringService gameMonitoringService;
 
     private bool disposed;
 
-    public GameAudioController()
+    public GameAudioController(ActiveGameStateService activeGameState)
     {
+        gameMonitoringService = new GameAudioMonitoringService(activeGameState);
         gameMonitoringService.StartAudioMonitoring();
     }
 

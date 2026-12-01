@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 using SystemGameManager.Games.Entity;
 
-class GetGameProcess
+public class GetGameProcess
 {
     private const string JAVA_PROCESS_NAME = "javaw";
     private static readonly string[] MinecraftCommandLineMarkers =

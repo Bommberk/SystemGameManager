@@ -41,7 +41,6 @@ Kurze Beschreibung
 - usw.
 
 
-
 ## Generelles verhalten
 ###  Keine Änderungen ohne Anweisung
 - Bevor änderungen statt finden, soll erst drüber gesprochen werden was gemacht werden soll, wie e gemacht werden soll und welche Ändeungen dann vorliegen werden.

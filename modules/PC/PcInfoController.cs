@@ -375,7 +375,7 @@ public class PcInfoController
 
         return $"{charge}% - {statusText}";
     }
-    private static string? GetPublisherUuid()
+    public static string? GetPublisherUuid()
     {
         using var searcher = new ManagementObjectSearcher("SELECT UUID FROM Win32_ComputerSystemProduct");
         foreach (ManagementObject obj in searcher.Get())

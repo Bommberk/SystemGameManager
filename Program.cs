@@ -9,10 +9,10 @@ using SystemGameManager.Database.Controller;
 using SystemGameManager.Games.Controller;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Handler;
-using SystemGameManager.Plugin;
-using SystemGameManager.Plugin.HotKeys;
 using SystemGameManager.Service;
 using SystemGameManager.View2;
+using SystemGameManager.Events;
+using SystemGameManager.Games.Service;
 using UserEntity = SystemGameManager.User.Entity.User;
 using Velopack;
 
@@ -86,7 +86,13 @@ internal static class Program
         WriteInfo();
 
         Console.WriteLine("Audio-Monitoring läuft. Mit Strg+C beenden.");
-        var gameAudioController = new GameAudioController();
+        var eventBus = new EventBus();
+        var activeGameState = new ActiveGameStateService(eventBus);
+        var pluginManager = new SystemGameManager.PluginManager.PluginManager(
+            GlobalConfig.Settings.AppConfig.Version,
+            eventBus,
+            activeGameState);
+        var gameAudioController = new GameAudioController(activeGameState);
 
         Console.CancelKeyPress += (_, eventArgs) =>
         {
@@ -94,13 +100,33 @@ internal static class Program
             Application.Exit();
         };
 
-        // The hotkey hook and raw input window need a message loop on this thread
+        // Plugins may own windows that require this thread's message loop.
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        HotKeyListener.Start();
         activationWindow.Ready();
-        Application.Run();
-        HotKeyListener.Stop();
-        gameAudioController.Dispose();
+        EventHandler? startPluginsHandler = null;
+        startPluginsHandler = async (_, _) =>
+        {
+            Application.Idle -= startPluginsHandler;
+            try
+            {
+                await pluginManager.StartAsync();
+            }
+            catch (Exception ex)
+            {
+                ErrorHandler.Handle(ex, ErrorSeverity.Warning);
+            }
+        };
+        Application.Idle += startPluginsHandler;
+
+        try
+        {
+            Application.Run();
+        }
+        finally
+        {
+            pluginManager.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            gameAudioController.Dispose();
+        }
     }
 
     private static void RunForm(bool startInBackground, SingleInstanceWindow activationWindow)
@@ -182,9 +208,8 @@ internal static class Program
             WriteInfo();
             try
             {
-                var smarthomeApi = new SmarthomeApi();
-                var task = smarthomeApi.SendDeviceInfoAsync();
-                onSmartHomeStarted?.Invoke(task);
+                // var smarthomeApi = new SmarthomeApi();
+                // smarthomeApi.SendDeviceInfoAsync();
             }
             catch (Exception ex)
             {

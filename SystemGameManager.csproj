@@ -13,9 +13,6 @@
 
   <ItemGroup>
     <Compile Remove="Plugins\**\*.cs" />
-    <None Update="Plugins\**\*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
   <ItemGroup>

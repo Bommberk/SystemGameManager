@@ -25,24 +25,9 @@ let launchers = [];
  * @property {(string|null)} AudioOutputDevice
  * @property {(string|null)} GameImage
  * @property {(boolean)} IsRemovedFromView
- * @property {(number)} LivelyWallpaperScreen
  */
 /** @type {Game[]} */
 let games = [];
-
-/**
- * @typedef {Object} HotKey
- * @property {string} Name
- * @property {(string|null)} Description
- * @property {(number|null)} MusicVolumePercent
- * @property {(number|null)} GameVolumePercent
- * @property {(string|null)} AudioOutputDevice
- * @property {string} KeyCodes
- * @property {(string|null)} GameSerializedName
- * @property {string} KeyDisplay
- */
-/** @type {HotKey[]} */
-let hotKeys = [];
 
 // API
 const api = {
@@ -97,22 +82,6 @@ const api = {
             data: game
         });
     },
-    getScreens(){
-        window.chrome.webview.postMessage({
-            action: "getScreens"
-        });
-    },
-    getScreenForGame(game){
-        window.chrome.webview.postMessage({
-            action: "getScreenForGame",
-            data: game
-        });
-    },
-    getHotKeys(){
-        window.chrome.webview.postMessage({
-            action: "getHotKeys"
-        });
-    },
     getUserSettings(){
         window.chrome.webview.postMessage({
             action: "getUserSettings"
@@ -134,55 +103,6 @@ const api = {
         window.chrome.webview.postMessage({
             action: "setUserBackgroundSettings",
             data: settings
-        });
-    },
-    getDetectedWallpaperInfo(){
-        window.chrome.webview.postMessage({
-            action: "getDetectedWallpaperInfo"
-        });
-    },
-    setUserWallpaperSettings(settings){
-        window.chrome.webview.postMessage({
-            action: "setUserWallpaperSettings",
-            data: settings
-        });
-    },
-    selectDefaultWallpaper(){
-        window.chrome.webview.postMessage({
-            action: "selectDefaultWallpaper"
-        });
-    },
-    selectLivelyExe(){
-        window.chrome.webview.postMessage({
-            action: "selectLivelyExe"
-        });
-    },
-    startHotKeyCapture(){
-        window.chrome.webview.postMessage({
-            action: "startHotKeyCapture"
-        });
-    },
-    cancelHotKeyCapture(){
-        window.chrome.webview.postMessage({
-            action: "cancelHotKeyCapture"
-        });
-    },
-    saveHotKey(hotKey){
-        window.chrome.webview.postMessage({
-            action: "saveHotKey",
-            data: hotKey
-        });
-    },
-    deleteHotKey(hotKey){
-        window.chrome.webview.postMessage({
-            action: "deleteHotKey",
-            data: hotKey
-        });
-    },
-    setScreenForGame(game){
-        window.chrome.webview.postMessage({
-            action: "setScreenForGame",
-            data: game
         });
     },
 };
@@ -209,25 +129,17 @@ window.apiResponse = function (response) {
             case "gameImageNotFound":
                 alert(`Kein passendes Bild für "${response.data.GameName}" im Pictures-Ordner gefunden.`);
                 break;
-            case "getScreens":
-                handleScreens(response.data);
-                break;
-            case "getScreenForGame":
-                openSelectWallpaperScreenModal(response.data);
-                break;
-            case "getHotKeys":
-                hotKeys = response.data;
-                handleHotKeys();
-                break;
             case "getUserSettings":
                 handleUserSettings(response.data);
                 break;
-            case "getDetectedWallpaperInfo":
-                detectedWallpaperInfo = response.data;
-                handleDetectedWallpaperInfo(detectedWallpaperInfo);
+            case "getPluginScripts":
+                window.pluginUi.loadScripts(response.data);
                 break;
-            case "hotKeyCaptured":
-                handleHotKeyCaptured(response.data);
+            case "pluginMessageResponse":
+                window.pluginUi?.resolveMessage(response.data);
+                break;
+            case "pluginUiMessage":
+                window.pluginUi?.deliverMessage(response.data);
                 break;
             default:
                 console.error(`Unknown action: ${response.action}`);
@@ -246,7 +158,4 @@ function getGameBySerializedName(serializedName)
 api.getGames();
 api.getLaunchers();
 api.getAudioDevices();
-api.getScreens();
-api.getHotKeys();
 api.getUserSettings();
-api.getDetectedWallpaperInfo();

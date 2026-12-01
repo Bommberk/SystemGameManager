@@ -25,7 +25,6 @@ let audioDevices = [];
 function handleAudioDevices(devices)
 {
     audioDevices = devices;
-    fillHotKeyDevices();
     const audioDeviceSelection = document.getElementById("audioOutputDevice");
     if (!audioDeviceSelection) return;
     // audioDeviceSelection.innerHTML = "";
@@ -36,21 +35,6 @@ function handleAudioDevices(devices)
         audioDeviceSelection.appendChild(option);
     });
 }
-// Screens
-let screens = [];
-function handleScreens(screenData)
-{
-    screens = screenData;
-    console.log(screens);
-}
-function getScreens()
-{
-    return screens;
-}
-function startOpenWallpaperScreenModal(serializedGameName){
-    api.getScreenForGame(getGameBySerializedName(serializedGameName));
-}
-
 function createLauncherList()
 {
     const launcherList = document.getElementById("launcherlist");
@@ -135,48 +119,6 @@ function handleUserSettings(settings) {
         updateActiveThemeButton();
     }
 
-    const defaultWallpaperPath = document.getElementById("default-wallpaper-path");
-    if (defaultWallpaperPath) defaultWallpaperPath.textContent = settings.DefaultWallpaperPath ?? "Windows wallpaper (automatic)";
-    const defaultWallpaperPreview = document.getElementById("default-wallpaper-preview");
-    if (defaultWallpaperPreview) {
-        const previewPath = settings.DefaultWallpaperPath ?? detectedWallpaperInfo?.WindowsWallpaperPath;
-        defaultWallpaperPreview.src = previewPath ? `https://local-image/${encodeURIComponent(previewPath)}` : "";
-        defaultWallpaperPreview.hidden = !previewPath;
-    }
-    const livelyExePath = document.getElementById("lively-exe-path");
-    if (livelyExePath) livelyExePath.textContent = settings.LivelyExePath ?? "Automatic detection";
-    updateWallpaperButtonStates(settings);
-}
-
-let detectedWallpaperInfo = null;
-
-function handleDetectedWallpaperInfo(info) {
-    if (!info) return;
-    const livelyStatus = document.getElementById("lively-status");
-    if (livelyStatus) {
-        livelyStatus.textContent = info.LivelyExePath
-            ? `Lively found: ${info.LivelyExePath}`
-            : "Lively not found. Select livelycu.exe manually.";
-    }
-    const windowsWallpaper = document.getElementById("windows-wallpaper-path");
-    if (windowsWallpaper) windowsWallpaper.textContent = info.WindowsWallpaperPath ?? "not detected";
-    const livelyWallpaper = document.getElementById("lively-wallpaper-path");
-    if (livelyWallpaper) livelyWallpaper.textContent = info.LivelyExePath ?? "not detected";
-    handleUserSettings(userSettings);
-}
-
-function resetDefaultWallpaper() {
-    api.setUserWallpaperSettings({ DefaultWallpaperPath: null, LivelyExePath: userSettings?.LivelyExePath ?? null });
-    userSettings = { ...(userSettings ?? {}), DefaultWallpaperPath: null };
-    updateWallpaperButtonStates(userSettings);
-    handleUserSettings(userSettings);
-}
-
-function resetLivelyExe() {
-    api.setUserWallpaperSettings({ DefaultWallpaperPath: userSettings?.DefaultWallpaperPath ?? null, LivelyExePath: null });
-    userSettings = { ...(userSettings ?? {}), LivelyExePath: null };
-    api.getDetectedWallpaperInfo();
-    handleUserSettings(userSettings);
 }
 
 function saveUserName() {
@@ -232,19 +174,4 @@ function saveBackgroundSettings() {
         StartWithWindows: startWithWindows.checked,
         StartInBackground: startInBackground.checked
     });
-}
-
-function updateWallpaperButtonStates(settings) {
-    const chooseDefaultBtn = document.querySelector('.choose-image button:first-child');
-    const useWindowsBtn = document.querySelector('.choose-image button:nth-child(2)');
-    
-    if (chooseDefaultBtn && useWindowsBtn) {
-        if (settings.DefaultWallpaperPath) {
-            chooseDefaultBtn.classList.add("active");
-            useWindowsBtn.classList.remove("active");
-        } else {
-            chooseDefaultBtn.classList.remove("active");
-            useWindowsBtn.classList.add("active");
-        }
-    }
 }

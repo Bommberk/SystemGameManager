@@ -1,7 +1,13 @@
+window.currentPage = null;
+let pageRequestSequence = 0;
+
 async function loadPage(page) 
 {
+    const requestSequence = ++pageRequestSequence;
     const response = await fetch(`pages/${page}.html`);
+    if (!response.ok) throw new Error(`Could not load page ${page}: ${response.status}`);
     const html = await response.text();
+    if (requestSequence !== pageRequestSequence) return;
 
     document.getElementById("page").innerHTML = html;
     updateActiveThemeButton();
@@ -14,9 +20,9 @@ async function loadPage(page)
     document.querySelector("#"+sidebarButton)?.classList.add("active");
     handleGames();
     handleLaunchers();
-    handleHotKeys();
     handleUserSettings(userSettings);
-    handleDetectedWallpaperInfo(detectedWallpaperInfo);
+    window.currentPage = page;
+    window.dispatchEvent(new CustomEvent("page-loaded", { detail: { page } }));
 }
 
 async function loadSidebar()

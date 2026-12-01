@@ -2,7 +2,6 @@ namespace SystemGameManager.User.Entity;
 
 using System.ComponentModel.DataAnnotations;
 using SystemGameManager.Database.Controller;
-using SystemGameManager.Plugin;
 
 public sealed class User
 {
@@ -77,21 +76,6 @@ public sealed class User
         user.StartWithWindows = startWithWindows;
         user.StartInBackground = enableBackgroundRunning && startWithWindows && startInBackground;
         SaveUser(user);
-        return user;
-    }
-
-    public static User UpdateWallpaperSettings(string? defaultWallpaperPath, string? livelyExePath)
-    {
-        var wallpaper = defaultWallpaperPath?.Trim().Trim('"');
-        var livelyPath = livelyExePath?.Trim().Trim('"');
-
-        var user = GetUser();
-        user.DefaultWallpaperPath = WallpaperCropper.IsSupportedImage(wallpaper) && File.Exists(wallpaper)
-            ? wallpaper
-            : null;
-        user.LivelyExePath = LivelyLocator.IsLivelyExe(livelyPath) ? livelyPath : null;
-        SaveUser(user);
-        LivelyWallpaper.NotifySettingsChanged();
         return user;
     }
 
