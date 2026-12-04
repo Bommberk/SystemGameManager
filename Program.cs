@@ -3,16 +3,13 @@ namespace SystemGameManager;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
-using SystemGameManager.AudioManager.Controller;
-using SystemGameManager.Database.Controller;
-using SystemGameManager.Games.Controller;
+using SystemGameManager.Events;
 using SystemGameManager.Games.Entity;
+using SystemGameManager.Games.Service;
 using SystemGameManager.Handler;
 using SystemGameManager.Service;
 using SystemGameManager.View2;
-using SystemGameManager.Events;
-using SystemGameManager.Games.Service;
+using SmartHomeModule;
 using UserEntity = SystemGameManager.User.Entity.User;
 using Velopack;
 
@@ -41,7 +38,9 @@ internal static class Program
 
         try
         {
-            ApplicationConfiguration.Initialize();
+            Application.SetHighDpiMode(HighDpiMode.SystemAware);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
             using var activationWindow = new SingleInstanceWindow();
             using var mutex = new Mutex(true, @"Local\SystemGameManager.SingleInstance", out var isFirstInstance);
             if (!isFirstInstance)
@@ -203,22 +202,19 @@ internal static class Program
 
     private static void PrepareApplication(string[] args, Action<Task>? onSmartHomeStarted = null)
     {
-        if (GlobalConfig.Settings.AppConfig.Environment != "dev")
+        if (GlobalConfig.Settings.AppConfig.Environment != "dev"
+            || (args.Length > 0 && args[0] == "--infos"))
         {
             WriteInfo();
             try
             {
-                // var smarthomeApi = new SmarthomeApi();
-                // smarthomeApi.SendDeviceInfoAsync();
+                var smarthomeApi = new SmarthomeModule();
+                onSmartHomeStarted?.Invoke(smarthomeApi.SendDeviceInfoAsync());
             }
             catch (Exception ex)
             {
                 ErrorHandler.Handle(ex, ErrorSeverity.Warning);
             }
-        }
-        else if (args.Length > 0 && args[0] == "--infos")
-        {
-            WriteInfo();
         }
     }
 
