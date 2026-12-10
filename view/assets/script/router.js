@@ -21,6 +21,7 @@ async function loadPage(page)
     handleGames();
     handleLaunchers();
     handleUserSettings(userSettings);
+    handleDynamicAudioSettings(dynamicAudioSettings);
     window.currentPage = page;
     window.dispatchEvent(new CustomEvent("page-loaded", { detail: { page } }));
 }

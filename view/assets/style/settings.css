@@ -55,6 +55,111 @@
         }
     }
 
+    section.dynamic-audio
+    {
+        .content
+        {
+            width: 100%;
+        }
+
+        .discription
+        {
+            width: 100%;
+            justify-content: space-between;
+            margin-bottom: 0;
+        }
+
+        .dynamic-audio-switch
+        {
+            position: relative;
+            display: inline-block;
+            flex: 0 0 52px;
+            width: 52px;
+            height: 30px;
+            margin-left: 20px;
+            cursor: pointer;
+
+            input
+            {
+                width: 0;
+                height: 0;
+                opacity: 0;
+            }
+
+            .switch-slider
+            {
+                position: absolute;
+                inset: 0;
+                background: var(--primary-text-color);
+                border-radius: 30px;
+                transition: background 0.2s ease;
+
+                &::before
+                {
+                    position: absolute;
+                    content: "";
+                    width: 24px;
+                    height: 24px;
+                    left: 3px;
+                    top: 3px;
+                    background: var(--background-color);
+                    border-radius: 50%;
+                    transition: transform 0.2s ease;
+                }
+            }
+
+            input:checked + .switch-slider
+            {
+                background: var(--secondary-text-color);
+            }
+
+            input:checked + .switch-slider::before
+            {
+                transform: translateX(22px);
+            }
+
+            input:focus-visible + .switch-slider
+            {
+                outline: 2px solid var(--secondary-text-color);
+                outline-offset: 2px;
+            }
+        }
+
+        .dynamic-audio-options
+        {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            padding-top: 20px;
+
+            &[hidden]
+            {
+                display: none;
+            }
+        }
+
+        .dynamic-audio-slider
+        {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+
+            .slider-control
+            {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                width: min(60%, 420px);
+            }
+
+            input[type="range"]
+            {
+                flex: 1;
+            }
+        }
+    }
+
     /* usersettings */
     section.user-settings
     {

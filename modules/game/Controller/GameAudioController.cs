@@ -1,5 +1,6 @@
 namespace SystemGameManager.Games.Controller;
 
+using SystemGameManager.AudioManager.Entity;
 using SystemGameManager.Games.Service;
 
 internal sealed class GameAudioController : IDisposable
@@ -12,6 +13,11 @@ internal sealed class GameAudioController : IDisposable
     {
         gameMonitoringService = new GameAudioMonitoringService(activeGameState);
         gameMonitoringService.StartAudioMonitoring();
+    }
+
+    public void UpdateDynamicAudioSettings(DynamicAudioSettings settings)
+    {
+        gameMonitoringService.UpdateDynamicAudioSettings(settings);
     }
 
     public void Dispose()
