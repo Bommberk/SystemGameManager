@@ -86,7 +86,10 @@ function changeValue(element, valueType)
     document.getElementById(valueType + "Value").textContent = value;
 
     // slider styling
-    element.style.background = "linear-gradient(to right, var(--secondary-text-color) " + value + "%, var(--primary-text-color) " + value + "%)";
+    const min = Number(element.min || 0);
+    const max = Number(element.max || 100);
+    const progress = max > min ? Math.max(0, Math.min(100, ((Number(value) - min) / (max - min)) * 100)) : 0;
+    element.style.background = "linear-gradient(to right, var(--secondary-text-color) " + progress + "%, var(--primary-text-color) " + progress + "%)";
 }
 
 
@@ -95,6 +98,7 @@ function changeValue(element, valueType)
 // ***************************** //
 
 let userSettings = null;
+let dynamicAudioSettings = null;
 
 function handleUserSettings(settings) {
     if (!settings) return;
@@ -174,4 +178,69 @@ function saveBackgroundSettings() {
         StartWithWindows: startWithWindows.checked,
         StartInBackground: startInBackground.checked
     });
+}
+
+function handleDynamicAudioSettings(settings) {
+    if (!settings) return;
+    dynamicAudioSettings = settings;
+
+    const enabled = document.getElementById("dynamic-audio-enabled");
+    const options = document.getElementById("dynamic-audio-options");
+    const loudSlider = document.getElementById("dynamic-audio-loud-slider");
+    const quietSlider = document.getElementById("dynamic-audio-quiet-slider");
+    const quietLevelSlider = document.getElementById("dynamic-audio-quiet-level-slider");
+    const loudLevelSlider = document.getElementById("dynamic-audio-loud-level-slider");
+    if (!enabled || !options || !loudSlider || !quietSlider || !quietLevelSlider || !loudLevelSlider) return;
+
+    enabled.checked = settings.IsEnabled ?? false;
+    loudSlider.value = settings.LoudGameMusicPercent ?? 30;
+    quietSlider.value = settings.QuietGameMusicPercent ?? 100;
+    quietLevelSlider.value = settings.QuietGameLevelPercent ?? 5;
+    loudLevelSlider.value = settings.LoudGameLevelPercent ?? 60;
+    changeValue(loudSlider, "dynamicAudioLoud");
+    changeValue(quietSlider, "dynamicAudioQuiet");
+    updateDynamicAudioThresholdControls();
+    options.hidden = !enabled.checked;
+}
+
+function updateDynamicAudioThresholdControls(changedSlider) {
+    const quietLevelSlider = document.getElementById("dynamic-audio-quiet-level-slider");
+    const loudLevelSlider = document.getElementById("dynamic-audio-loud-level-slider");
+    if (!quietLevelSlider || !loudLevelSlider) return;
+
+    const quietLevel = Number(quietLevelSlider.value);
+    const loudLevel = Number(loudLevelSlider.value);
+    if (changedSlider === quietLevelSlider && quietLevel >= loudLevel) {
+        loudLevelSlider.value = String(Math.min(100, quietLevel + 1));
+    } else if (changedSlider === loudLevelSlider && loudLevel <= quietLevel) {
+        quietLevelSlider.value = String(Math.max(0, loudLevel - 1));
+    } else if (quietLevel >= loudLevel) {
+        quietLevelSlider.value = "5";
+        loudLevelSlider.value = "60";
+    }
+
+    quietLevelSlider.max = String(Number(loudLevelSlider.value) - 1);
+    loudLevelSlider.min = String(Number(quietLevelSlider.value) + 1);
+    changeValue(quietLevelSlider, "dynamicAudioQuietLevel");
+    changeValue(loudLevelSlider, "dynamicAudioLoudLevel");
+}
+
+function saveDynamicAudioSettings() {
+    const enabled = document.getElementById("dynamic-audio-enabled");
+    const options = document.getElementById("dynamic-audio-options");
+    const loudSlider = document.getElementById("dynamic-audio-loud-slider");
+    const quietSlider = document.getElementById("dynamic-audio-quiet-slider");
+    const quietLevelSlider = document.getElementById("dynamic-audio-quiet-level-slider");
+    const loudLevelSlider = document.getElementById("dynamic-audio-loud-level-slider");
+    if (!enabled || !options || !loudSlider || !quietSlider || !quietLevelSlider || !loudLevelSlider) return;
+
+    options.hidden = !enabled.checked;
+    dynamicAudioSettings = {
+        IsEnabled: enabled.checked,
+        LoudGameMusicPercent: Number(loudSlider.value),
+        QuietGameMusicPercent: Number(quietSlider.value),
+        QuietGameLevelPercent: Number(quietLevelSlider.value),
+        LoudGameLevelPercent: Number(loudLevelSlider.value)
+    };
+    api.setDynamicAudioSettings(dynamicAudioSettings);
 }

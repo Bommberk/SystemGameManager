@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using SystemGameManager.AudioManager.Entity;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Games.Service;
 using SystemGameManager.AudioManager.Service;
@@ -28,7 +29,8 @@ public static class WebApiHandler
     public static void Initialize(
         WebView2 web,
         PluginManager pluginManager,
-        Action<User>? onUserSettingsUpdated = null)
+        Action<User>? onUserSettingsUpdated = null,
+        Action<DynamicAudioSettings>? onDynamicAudioSettingsUpdated = null)
     {
         WebApiHandler.pluginManager = pluginManager;
         web.CoreWebView2.WebMessageReceived += async (_, e) =>
@@ -52,7 +54,7 @@ public static class WebApiHandler
             }
             else if (request.Action.StartsWith("set"))
             {
-                await setMethod(request, onUserSettingsUpdated);
+                await setMethod(request, onUserSettingsUpdated, onDynamicAudioSettingsUpdated);
             }else
             {
                 if(request.Action == "changeGameImage")
@@ -109,7 +111,10 @@ public static class WebApiHandler
         }
     }
 
-    private static async Task setMethod(ApiRequest request, Action<User>? onUserSettingsUpdated)
+    private static async Task setMethod(
+        ApiRequest request,
+        Action<User>? onUserSettingsUpdated,
+        Action<DynamicAudioSettings>? onDynamicAudioSettingsUpdated)
     {
         switch (request.Action)
         {
@@ -127,6 +132,9 @@ public static class WebApiHandler
                 break;
             case "setUserBackgroundSettings":
                 SetUserBackgroundSettings(request, onUserSettingsUpdated);
+                break;
+            case "setDynamicAudioSettings":
+                SetDynamicAudioSettings(request, onDynamicAudioSettingsUpdated);
                 break;
             default:
                 MessageBox.Show($"Unknown set action: {request.Action}");
@@ -151,6 +159,9 @@ public static class WebApiHandler
                 break;
             case "getUserSettings":
                 await GetUserSettings(web);
+                break;
+            case "getDynamicAudioSettings":
+                await GetDynamicAudioSettings(web);
                 break;
             default:
                 MessageBox.Show($"Unknown get action: {request.Action}");
@@ -329,6 +340,52 @@ public static class WebApiHandler
     private static async Task GetUserSettings(WebView2 web)
     {
         await Send(web, "getUserSettings", User.GetUser());
+    }
+
+    private static async Task GetDynamicAudioSettings(WebView2 web)
+    {
+        await Send(web, "getDynamicAudioSettings", DynamicAudioSettings.GetSettings());
+    }
+
+    private static void SetDynamicAudioSettings(
+        ApiRequest request,
+        Action<DynamicAudioSettings>? onDynamicAudioSettingsUpdated)
+    {
+        try
+        {
+            var settingsRequest = JsonSerializer.Deserialize<DynamicAudioSettingsRequest>(
+                request.Data?.ToString() ?? "{}");
+
+            if (settingsRequest?.IsEnabled is null
+                || settingsRequest.LoudGameMusicPercent is null
+                || settingsRequest.QuietGameMusicPercent is null
+                || settingsRequest.QuietGameLevelPercent is null
+                || settingsRequest.LoudGameLevelPercent is null)
+            {
+                throw new InvalidDataException("Dynamic audio settings are incomplete.");
+            }
+
+            var settings = DynamicAudioSettings.UpdateSettings(
+                settingsRequest.IsEnabled.Value,
+                settingsRequest.LoudGameMusicPercent.Value,
+                settingsRequest.QuietGameMusicPercent.Value,
+                settingsRequest.QuietGameLevelPercent.Value,
+                settingsRequest.LoudGameLevelPercent.Value);
+
+            onDynamicAudioSettingsUpdated?.Invoke(settings);
+        }
+        catch (JsonException exception)
+        {
+            ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
+        }
+        catch (InvalidDataException exception)
+        {
+            ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
+        }
     }
 
     private static async Task SetUserName(ApiRequest request)
@@ -677,5 +734,14 @@ public static class WebApiHandler
         public bool CloseToBackground { get; set; }
         public bool StartWithWindows { get; set; }
         public bool StartInBackground { get; set; }
+    }
+
+    private sealed class DynamicAudioSettingsRequest
+    {
+        public bool? IsEnabled { get; set; }
+        public int? LoudGameMusicPercent { get; set; }
+        public int? QuietGameMusicPercent { get; set; }
+        public int? QuietGameLevelPercent { get; set; }
+        public int? LoudGameLevelPercent { get; set; }
     }
 }

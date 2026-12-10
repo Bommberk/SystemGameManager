@@ -2,6 +2,7 @@ namespace SystemGameManager.Games.Service;
 
 using System.Threading;
 using SystemGameManager.AudioManager.Controller;
+using SystemGameManager.AudioManager.Entity;
 using SystemGameManager.AudioManager.Service;
 using SystemGameManager.Games.Entity;
 using SystemGameManager.Handler;
@@ -20,6 +21,7 @@ class GameAudioMonitoringService
     private bool isGameMusicOverrideActive;
     private string? previousAudioOutputDeviceId;
     private string? lastAppliedAudioOutputDeviceId;
+    private readonly DynamicAudioService dynamicAudioService = new();
     private readonly AudioManagerController audioManagerController = new();
     private readonly ActiveGameStateService activeGameState;
 
@@ -51,13 +53,26 @@ class GameAudioMonitoringService
                 // Einmal pro Tick ermitteln, welches Spiel gerade aktiv ist, damit Lautstärke-Anpassung
                 // und Aufnahme-/Sprecherkennungs-Überwachung konsistent für dasselbe Spiel laufen
                 // (kein hartkodiertes Programm, sondern immer das aktuell aktive Spiel).
-                Game? runningGame = GetGameProcess.GetRunningOpenGame();
+                Game? runningGame = GetGameProcess.GetRunningOpenGame(out int? runningProcessId);
                 activeGameState.Update(runningGame);
-                // Ein aktiver Hotkey hat Vorrang vor der Spiel-Erkennung
-                if (!AudioOverrideRegistry.HasActiveOverride)
+
+                bool hasActiveHotkeyOverride = AudioOverrideRegistry.HasActiveOverride;
+                bool isDynamicAudioEnabled = dynamicAudioService.IsEnabled;
+                if (runningGame is not null && (!hasActiveHotkeyOverride || isDynamicAudioEnabled))
                 {
-                    SetAudioWhenGameStarts(runningGame);
+                    SetAudioWhenGameStarts(
+                        runningGame,
+                        dynamicAudioEnabled: isDynamicAudioEnabled,
+                        applyMusicVolume: !hasActiveHotkeyOverride);
                 }
+
+                dynamicAudioService.UpdateActiveGame(runningGame, runningProcessId, hasActiveHotkeyOverride);
+
+                if (runningGame is null && !hasActiveHotkeyOverride)
+                {
+                    SetAudioWhenGameStarts(null);
+                }
+
                 audioManagerController.StartCaptureMonitoring(runningGame?.ProzessName);
             }
             catch (Exception exception)
@@ -71,7 +86,15 @@ class GameAudioMonitoringService
         }, null, TimeSpan.Zero, TimeSpan.FromMilliseconds(effectiveInterval));
     }
 
-    public void SetAudioWhenGameStarts(Game? runningGame = null)
+    public void UpdateDynamicAudioSettings(DynamicAudioSettings settings)
+    {
+        dynamicAudioService.UpdateSettings(settings);
+    }
+
+    public void SetAudioWhenGameStarts(
+        Game? runningGame = null,
+        bool dynamicAudioEnabled = false,
+        bool applyMusicVolume = true)
     {
         if (Interlocked.Exchange(ref isCheckingAudio, 1) == 1)
         {
@@ -81,7 +104,7 @@ class GameAudioMonitoringService
         try
         {
             runningGame ??= GetGameProcess.GetRunningOpenGame();
-            int? currentMusicAppVolume = systemAudioService.GetMusicAppVolume(DEFAULT_MUSIC_APP_NAME);
+            int? currentMusicAppVolume = ProcessAudioService.GetMusicAppVolume(DEFAULT_MUSIC_APP_NAME);
 
             if (runningGame is not null)
             {
@@ -105,15 +128,20 @@ class GameAudioMonitoringService
                 bool audioOutputChanged = !string.IsNullOrWhiteSpace(targetAudioOutputDeviceId)
                     && !string.Equals(lastAppliedAudioOutputDeviceId, targetAudioOutputDeviceId, StringComparison.OrdinalIgnoreCase);
 
-                if (string.Equals(lastAppliedGamePath, currentGamePath, StringComparison.OrdinalIgnoreCase)
-                    && lastAppliedMusicVolume == targetMusicVolume
-                    && currentMusicAppVolume == targetMusicVolume
-                    && !audioOutputChanged)
+                bool gameOrTargetChanged = !string.Equals(lastAppliedGamePath, currentGamePath, StringComparison.OrdinalIgnoreCase)
+                    || lastAppliedMusicVolume != targetMusicVolume;
+                bool musicNeedsUpdate = applyMusicVolume
+                    && (gameOrTargetChanged || (!dynamicAudioEnabled && currentMusicAppVolume != targetMusicVolume));
+
+                if (!gameOrTargetChanged && !musicNeedsUpdate && !audioOutputChanged)
                 {
                     return;
                 }
 
-                SetAudio(musicVolume: targetMusicVolume);
+                if (musicNeedsUpdate)
+                {
+                    SetAudio(musicVolume: targetMusicVolume);
+                }
 
                 if (audioOutputChanged && !string.IsNullOrWhiteSpace(targetAudioOutputDeviceId))
                 {
@@ -164,6 +192,7 @@ class GameAudioMonitoringService
     public void Dispose()
     {
         StopAudioMonitoring();
+        dynamicAudioService.Dispose();
         audioManagerController.Dispose();
     }
 }

@@ -78,7 +78,8 @@ public partial class MainForm : Form
                 WebApiHandler.Initialize(
                     web,
                     pluginManager,
-                    updatedUser => UpdateTrayIcon(updatedUser.EnableBackgroundRunning));
+                    updatedUser => UpdateTrayIcon(updatedUser.EnableBackgroundRunning),
+                    gameAudioController.UpdateDynamicAudioSettings);
 
                 var viewRoot = Path.Combine(AppContext.BaseDirectory, "view");
 

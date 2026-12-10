@@ -33,6 +33,55 @@
                     <button type="button" class="select-all-games" onclick="selectAllGames()" id="selectAllGamesButton">Alle auswählen</button>
                     <button type="button" class="reverse-selection" onclick="reverseSelection()">Auswahl umkehren</button>
                 </div>
+                <div class="dynamic-audio-settings">
+                    <div class="dynamic-audio-header">
+                        <div>
+                            <h3>Dynamic Audio</h3>
+                            <p>Musik wird linear anhand des Spielpegels angepasst; die Musikwerte beziehen sich auf die Spieleinstellung.</p>
+                        </div>
+                        <label class="dynamic-audio-switch" aria-label="Dynamic Audio aktivieren">
+                            <input type="checkbox" id="dynamic-audio-enabled" onchange="saveDynamicAudioSettings()">
+                            <span class="switch-slider"></span>
+                        </label>
+                    </div>
+                    <div class="dynamic-audio-options" id="dynamic-audio-options" hidden>
+                        <label class="dynamic-audio-slider" for="dynamic-audio-loud-slider">
+                            <span>Musik bei lautem Spiel</span>
+                            <span class="slider-control">
+                                <input class="slider" type="range" id="dynamic-audio-loud-slider" min="0" max="100" value="30"
+                                    oninput="changeValue(this, 'dynamicAudioLoud')" onchange="saveDynamicAudioSettings()">
+                                <span><span id="dynamicAudioLoudValue">30</span>%</span>
+                            </span>
+                        </label>
+                        <label class="dynamic-audio-slider" for="dynamic-audio-quiet-slider">
+                            <span>Musik bei leisem Spiel</span>
+                            <span class="slider-control">
+                                <input class="slider" type="range" id="dynamic-audio-quiet-slider" min="0" max="100" value="100"
+                                    oninput="changeValue(this, 'dynamicAudioQuiet')" onchange="saveDynamicAudioSettings()">
+                                <span><span id="dynamicAudioQuietValue">100</span>%</span>
+                            </span>
+                        </label>
+                        <p class="dynamic-audio-info">
+                            Zwischen den beiden Spielpegel-Grenzen wird linear angepasst. Darunter gilt der Wert für leises Spiel, darüber der Wert für lautes Spiel. Die Musikwerte beziehen sich auf die Spieleinstellung.
+                        </p>
+                        <label class="dynamic-audio-slider" for="dynamic-audio-quiet-level-slider">
+                            <span>Spielpegel, bei dem die Anpassung beginnt</span>
+                            <span class="slider-control">
+                                <input class="slider" type="range" id="dynamic-audio-quiet-level-slider" min="0" max="59" value="5"
+                                    oninput="updateDynamicAudioThresholdControls(this)" onchange="saveDynamicAudioSettings()">
+                                <span><span id="dynamicAudioQuietLevelValue">5</span>%</span>
+                            </span>
+                        </label>
+                        <label class="dynamic-audio-slider" for="dynamic-audio-loud-level-slider">
+                            <span>Spielpegel, bei dem der Wert für lautes Spiel erreicht wird</span>
+                            <span class="slider-control">
+                                <input class="slider" type="range" id="dynamic-audio-loud-level-slider" min="6" max="100" value="60"
+                                    oninput="updateDynamicAudioThresholdControls(this)" onchange="saveDynamicAudioSettings()">
+                                <span><span id="dynamicAudioLoudLevelValue">60</span>%</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
             </div>
             <div class="audiosettings-divider"></div>
             <div class="audio-settings">

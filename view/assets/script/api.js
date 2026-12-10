@@ -87,6 +87,11 @@ const api = {
             action: "getUserSettings"
         });
     },
+    getDynamicAudioSettings(){
+        window.chrome.webview.postMessage({
+            action: "getDynamicAudioSettings"
+        });
+    },
     setUserName(name){
         window.chrome.webview.postMessage({
             action: "setUserName",
@@ -102,6 +107,12 @@ const api = {
     setUserBackgroundSettings(settings){
         window.chrome.webview.postMessage({
             action: "setUserBackgroundSettings",
+            data: settings
+        });
+    },
+    setDynamicAudioSettings(settings){
+        window.chrome.webview.postMessage({
+            action: "setDynamicAudioSettings",
             data: settings
         });
     },
@@ -132,6 +143,9 @@ window.apiResponse = function (response) {
             case "getUserSettings":
                 handleUserSettings(response.data);
                 break;
+            case "getDynamicAudioSettings":
+                handleDynamicAudioSettings(response.data);
+                break;
             case "getPluginScripts":
                 window.pluginUi.loadScripts(response.data);
                 break;
@@ -159,3 +173,4 @@ api.getGames();
 api.getLaunchers();
 api.getAudioDevices();
 api.getUserSettings();
+api.getDynamicAudioSettings();

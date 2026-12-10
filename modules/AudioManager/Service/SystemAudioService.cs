@@ -38,11 +38,12 @@ public class SystemAudioService
         eCommunications = 2
     }
 
-    public void SetMusicAudio(string musicAppName, int musicVolumePercent)
+    public bool SetMusicAudio(string musicAppName, int musicVolumePercent)
     {
         using var enumerator = new MMDeviceEnumerator();
         var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
         var logged = false;
+        var foundSession = false;
 
         foreach (var device in devices)
         {
@@ -55,10 +56,13 @@ public class SystemAudioService
                 {
                     if (!logged) mlog("Setze Musiklautstärke auf " + musicVolumePercent + "%");
                     logged = true;
+                    foundSession = true;
                     session.SimpleAudioVolume.Volume = musicVolumePercent / 100f;
                 }
             }
         }
+
+        return foundSession;
     }
 
     public void SetGameAudio(string gameName, int gameVolumePercent)
@@ -81,34 +85,6 @@ public class SystemAudioService
                 }
             }
         }
-    }
-
-    public int? GetMusicAppVolume(string musicAppName)
-    {
-        using var enumerator = new MMDeviceEnumerator();
-        var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
-        int? activeVolume = null;
-        int? highestVolume = null;
-
-        foreach (var device in devices)
-        {
-            var sessions = device.AudioSessionManager.Sessions;
-            for (int i = 0; i < sessions.Count; i++)
-            {
-                var session = sessions[i];
-                var processName = GetProcessName(session.GetProcessID);
-                if (string.IsNullOrWhiteSpace(processName) || !processName.Equals(musicAppName, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                int volume = (int)Math.Round(session.SimpleAudioVolume.Volume * 100f);
-                highestVolume = Math.Max(highestVolume ?? 0, volume);
-                // Stale sessions of the same app can keep an old volume, so the active session wins
-                if (session.State == AudioSessionState.AudioSessionStateActive)
-                    activeVolume = Math.Max(activeVolume ?? 0, volume);
-            }
-        }
-
-        return activeVolume ?? highestVolume;
     }
 
     public string? GetProcessName(uint processId)

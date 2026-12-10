@@ -26,12 +26,18 @@ public class GetGameProcess
     ];
     public static Game? GetRunningOpenGame()
     {
+        return GetRunningOpenGame(out _);
+    }
+
+    public static Game? GetRunningOpenGame(out int? runningProcessId)
+    {
+        runningProcessId = null;
         if (Game.InstalledGames == null || Game.InstalledGames.Length == 0)
         {
             return null;
         }
 
-        Game? gameProcess = TryGetForegroundGame(Game.InstalledGames);
+        Game? gameProcess = TryGetForegroundGame(Game.InstalledGames, out runningProcessId);
         // Prozess in db speichern
         if (gameProcess is not null)
         {
@@ -40,8 +46,9 @@ public class GetGameProcess
         return gameProcess;
     }
 
-    private static Game? TryGetForegroundGame(IEnumerable<Game> installedGames)
+    private static Game? TryGetForegroundGame(IEnumerable<Game> installedGames, out int? matchedProcessId)
     {
+        matchedProcessId = null;
         uint? foregroundProcessId = GetForegroundProcessId();
         if (foregroundProcessId is null || foregroundProcessId == 0)
         {
@@ -54,6 +61,7 @@ public class GetGameProcess
             var match = TryGetGameFromProcess(foregroundProcess, installedGames);
             if (match is not null)
             {
+                matchedProcessId = foregroundProcess.Id;
                 mlog($"Spiel im Vordergrund erkannt: {match.Name} | Prozess: {foregroundProcess.ProcessName} | Fenster: {foregroundProcess.MainWindowTitle}");
             }
 
@@ -61,6 +69,7 @@ public class GetGameProcess
         }
         catch
         {
+            matchedProcessId = null;
             return null;
         }
     }
