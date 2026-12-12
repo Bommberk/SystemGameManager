@@ -62,22 +62,22 @@
                             </span>
                         </label>
                         <p class="dynamic-audio-info">
-                            Zwischen den beiden Spielpegel-Grenzen wird linear angepasst. Darunter gilt der Wert für leises Spiel, darüber der Wert für lautes Spiel. Die Musikwerte beziehen sich auf die Spieleinstellung.
+                            Zwischen den beiden Spielpegel-Grenzen wird linear angepasst. Darunter gilt der Wert für leises Spiel, darüber der Wert für lautes Spiel. Die Spielpegel werden direkt aus dem Prozess-Audio in dBFS gemessen: 0 dBFS ist der maximale digitale Pegel, niedrigere Werte sind leiser.
                         </p>
                         <label class="dynamic-audio-slider" for="dynamic-audio-quiet-level-slider">
                             <span>Spielpegel, bei dem die Anpassung beginnt</span>
                             <span class="slider-control">
-                                <input class="slider" type="range" id="dynamic-audio-quiet-level-slider" min="0" max="59" value="5"
+                                <input class="slider" type="range" id="dynamic-audio-quiet-level-slider" min="-60" max="-5" value="-26"
                                     oninput="updateDynamicAudioThresholdControls(this)" onchange="saveDynamicAudioSettings()">
-                                <span><span id="dynamicAudioQuietLevelValue">5</span>%</span>
+                                <span><span id="dynamicAudioQuietLevelValue">-26</span> dBFS</span>
                             </span>
                         </label>
                         <label class="dynamic-audio-slider" for="dynamic-audio-loud-level-slider">
                             <span>Spielpegel, bei dem der Wert für lautes Spiel erreicht wird</span>
                             <span class="slider-control">
-                                <input class="slider" type="range" id="dynamic-audio-loud-level-slider" min="6" max="100" value="60"
+                                <input class="slider" type="range" id="dynamic-audio-loud-level-slider" min="-25" max="0" value="-4"
                                     oninput="updateDynamicAudioThresholdControls(this)" onchange="saveDynamicAudioSettings()">
-                                <span><span id="dynamicAudioLoudLevelValue">60</span>%</span>
+                                <span><span id="dynamicAudioLoudLevelValue">-4</span> dBFS</span>
                             </span>
                         </label>
                     </div>

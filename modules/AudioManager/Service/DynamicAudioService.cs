@@ -9,6 +9,7 @@ using SystemGameManager.Handler;
 public sealed class DynamicAudioService : IDisposable
 {
     private const int AUDIO_CHECK_INTERVAL_MS = 20;
+    private const float GAME_LEVEL_SMOOTHING_FACTOR = 0.35f;
 
     private readonly object stateLock = new();
     private readonly SystemAudioService systemAudioService = new();
@@ -20,6 +21,7 @@ public sealed class DynamicAudioService : IDisposable
     private int? baseMusicVolumePercent;
     private int? lastAppliedMusicVolumePercent;
     private int? lastKnownGameMusicVolumePercent;
+    private float? smoothedGameAudioLevelDbfs;
     private bool hasHotkeyOverride;
     private int isMonitoringTick;
     private long lastDiagnosticLogTimestamp;
@@ -40,13 +42,13 @@ public sealed class DynamicAudioService : IDisposable
         ArgumentNullException.ThrowIfNull(updatedSettings);
         ValidatePercent(updatedSettings.LoudGameMusicPercent, nameof(updatedSettings.LoudGameMusicPercent));
         ValidatePercent(updatedSettings.QuietGameMusicPercent, nameof(updatedSettings.QuietGameMusicPercent));
-        ValidatePercent(updatedSettings.QuietGameLevelPercent, nameof(updatedSettings.QuietGameLevelPercent));
-        ValidatePercent(updatedSettings.LoudGameLevelPercent, nameof(updatedSettings.LoudGameLevelPercent));
-        if (updatedSettings.LoudGameLevelPercent <= updatedSettings.QuietGameLevelPercent)
+        ValidateGameLevelDbfs(updatedSettings.QuietGameLevelDbfs, nameof(updatedSettings.QuietGameLevelDbfs));
+        ValidateGameLevelDbfs(updatedSettings.LoudGameLevelDbfs, nameof(updatedSettings.LoudGameLevelDbfs));
+        if (updatedSettings.LoudGameLevelDbfs <= updatedSettings.QuietGameLevelDbfs)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(updatedSettings.LoudGameLevelPercent),
-                "The loud game level must be higher than the quiet game level.");
+                nameof(updatedSettings.LoudGameLevelDbfs),
+                "The loud game level must be closer to 0 dBFS than the quiet game level.");
         }
 
         lock (stateLock)
@@ -58,8 +60,8 @@ public sealed class DynamicAudioService : IDisposable
                 IsEnabled = updatedSettings.IsEnabled,
                 LoudGameMusicPercent = updatedSettings.LoudGameMusicPercent,
                 QuietGameMusicPercent = updatedSettings.QuietGameMusicPercent,
-                QuietGameLevelPercent = updatedSettings.QuietGameLevelPercent,
-                LoudGameLevelPercent = updatedSettings.LoudGameLevelPercent
+                QuietGameLevelDbfs = updatedSettings.QuietGameLevelDbfs,
+                LoudGameLevelDbfs = updatedSettings.LoudGameLevelDbfs
             };
 
             if (!settings.IsEnabled)
@@ -147,6 +149,7 @@ public sealed class DynamicAudioService : IDisposable
             {
                 using var process = Process.GetProcessById(activeProcessId.Value);
                 processAudioService = new ProcessAudioService(process);
+                _ = StartProcessAudioCaptureAsync(processAudioService);
             }
             catch (ArgumentException exception)
             {
@@ -162,6 +165,26 @@ public sealed class DynamicAudioService : IDisposable
                 null,
                 TimeSpan.Zero,
                 TimeSpan.FromMilliseconds(AUDIO_CHECK_INTERVAL_MS));
+        }
+    }
+
+    private async Task StartProcessAudioCaptureAsync(ProcessAudioService audioService)
+    {
+        try
+        {
+            await audioService.StartAudioLevelCaptureAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            ErrorHandler.Handle(exception, ErrorSeverity.Warning, showDialog: false);
+            lock (stateLock)
+            {
+                if (ReferenceEquals(processAudioService, audioService))
+                {
+                    audioService.Dispose();
+                    processAudioService = null;
+                }
+            }
         }
     }
 
@@ -193,14 +216,14 @@ public sealed class DynamicAudioService : IDisposable
                     ?? activeGame.MusicVolumePercent
                     ?? Game.MUSIC_VOLUME_PERCENT;
 
-                float? gameAudioLevel = processAudioService.GetAudioLevel();
-                float gameAudioLevelPercent = Math.Clamp(
-                    (gameAudioLevel ?? 0f) * 100f,
-                    0f,
-                    100f);
+                float gameAudioLevelDbfs = processAudioService.GetAudioLevelDbfs();
+                smoothedGameAudioLevelDbfs = smoothedGameAudioLevelDbfs is null
+                    ? gameAudioLevelDbfs
+                    : smoothedGameAudioLevelDbfs.Value
+                        + GAME_LEVEL_SMOOTHING_FACTOR * (gameAudioLevelDbfs - smoothedGameAudioLevelDbfs.Value);
                 float levelProgress = Math.Clamp(
-                    (gameAudioLevelPercent - settings.QuietGameLevelPercent)
-                        / (settings.LoudGameLevelPercent - settings.QuietGameLevelPercent),
+                    (smoothedGameAudioLevelDbfs.Value - settings.QuietGameLevelDbfs)
+                        / (settings.LoudGameLevelDbfs - settings.QuietGameLevelDbfs),
                     0f,
                     1f);
                 float musicPercent = settings.QuietGameMusicPercent
@@ -218,7 +241,7 @@ public sealed class DynamicAudioService : IDisposable
                         targetMusicVolume);
                 }
 
-                LogDiagnostic(gameAudioLevel, currentMusicVolume, targetMusicVolume, musicSessionFound);
+                LogDiagnostic(smoothedGameAudioLevelDbfs.Value, currentMusicVolume, targetMusicVolume, musicSessionFound);
                 lastAppliedMusicVolumePercent = targetMusicVolume;
             }
         }
@@ -233,7 +256,7 @@ public sealed class DynamicAudioService : IDisposable
     }
 
     private void LogDiagnostic(
-        float? gameAudioLevel,
+        float gameAudioLevelDbfs,
         int? currentMusicVolume,
         int targetMusicVolume,
         bool? musicSessionFound)
@@ -246,9 +269,6 @@ public sealed class DynamicAudioService : IDisposable
 
         lastDiagnosticLogTimestamp = timestamp;
 
-        string gameLevel = gameAudioLevel.HasValue
-            ? $"{gameAudioLevel.Value * 100f:F1}% peak"
-            : "no active game audio session";
         string musicVolume = currentMusicVolume?.ToString() ?? "Spotify session not found";
         string setResult = musicSessionFound switch
         {
@@ -258,10 +278,9 @@ public sealed class DynamicAudioService : IDisposable
         };
 
         mlog(
-            $"Dynamic Audio diagnostic: game PID={activeProcessId}, peak={gameLevel}, "
+            $"Dynamic Audio diagnostic: game PID={activeProcessId}, level={gameAudioLevelDbfs:F1} dBFS, "
             + $"Spotify current={musicVolume}, base={baseMusicVolumePercent}%, "
-            + $"target={targetMusicVolume}%, result={setResult}; "
-            + $"sessions: {processAudioService?.GetAudioSessionDiagnostics() ?? "game process service unavailable"}");
+            + $"target={targetMusicVolume}%, result={setResult}");
     }
 
     private void StopMonitoringLocked(bool restoreBaseVolume)
@@ -285,9 +304,11 @@ public sealed class DynamicAudioService : IDisposable
             }
         }
 
+        processAudioService?.Dispose();
         processAudioService = null;
         baseMusicVolumePercent = null;
         lastAppliedMusicVolumePercent = null;
+        smoothedGameAudioLevelDbfs = null;
     }
 
     private static void ValidatePercent(int value, string parameterName)
@@ -295,6 +316,14 @@ public sealed class DynamicAudioService : IDisposable
         if (value is < 0 or > 100)
         {
             throw new ArgumentOutOfRangeException(parameterName, "The percentage must be between 0 and 100.");
+        }
+    }
+
+    private static void ValidateGameLevelDbfs(int value, string parameterName)
+    {
+        if (value is < -60 or > 0)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, "The game level must be between -60 and 0 dBFS.");
         }
     }
 

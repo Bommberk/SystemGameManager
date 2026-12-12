@@ -98,7 +98,7 @@
                         height: 24px;
                         left: 3px;
                         top: 3px;
-                        background: var(--background-color);
+                        background: var(--card-background-color);
                         border-radius: 50%;
                         transition: transform 0.2s ease;
                     }

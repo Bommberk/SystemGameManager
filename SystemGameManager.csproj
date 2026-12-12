@@ -9,7 +9,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Krassheiten.SystemGameManager</RootNamespace>
     <ApplicationIcon>assets\icons\sysgamemanager_logo.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Plugins\**\*</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Cobra" Version="3.0.3" />
@@ -17,7 +22,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.4.1-pre1" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4129.50" />
-    <PackageReference Include="NAudio" Version="2.3.0" />
+    <PackageReference Include="NAudio" Version="3.3.0" />
     <PackageReference Include="Svg" Version="3.4.7" />
     <PackageReference Include="System.Management" Version="10.0.5" />
     <PackageReference Include="Velopack" Version="0.0.1298" />

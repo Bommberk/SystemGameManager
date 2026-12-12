@@ -195,8 +195,8 @@ function handleDynamicAudioSettings(settings) {
     enabled.checked = settings.IsEnabled ?? false;
     loudSlider.value = settings.LoudGameMusicPercent ?? 30;
     quietSlider.value = settings.QuietGameMusicPercent ?? 100;
-    quietLevelSlider.value = settings.QuietGameLevelPercent ?? 5;
-    loudLevelSlider.value = settings.LoudGameLevelPercent ?? 60;
+    quietLevelSlider.value = settings.QuietGameLevelDbfs ?? -26;
+    loudLevelSlider.value = settings.LoudGameLevelDbfs ?? -4;
     changeValue(loudSlider, "dynamicAudioLoud");
     changeValue(quietSlider, "dynamicAudioQuiet");
     updateDynamicAudioThresholdControls();
@@ -211,16 +211,18 @@ function updateDynamicAudioThresholdControls(changedSlider) {
     const quietLevel = Number(quietLevelSlider.value);
     const loudLevel = Number(loudLevelSlider.value);
     if (changedSlider === quietLevelSlider && quietLevel >= loudLevel) {
-        loudLevelSlider.value = String(Math.min(100, quietLevel + 1));
+        loudLevelSlider.value = String(Math.min(0, quietLevel + 1));
     } else if (changedSlider === loudLevelSlider && loudLevel <= quietLevel) {
-        quietLevelSlider.value = String(Math.max(0, loudLevel - 1));
+        quietLevelSlider.value = String(Math.max(-60, loudLevel - 1));
     } else if (quietLevel >= loudLevel) {
-        quietLevelSlider.value = "5";
-        loudLevelSlider.value = "60";
+        quietLevelSlider.value = "-26";
+        loudLevelSlider.value = "-4";
     }
 
+    quietLevelSlider.min = "-60";
     quietLevelSlider.max = String(Number(loudLevelSlider.value) - 1);
     loudLevelSlider.min = String(Number(quietLevelSlider.value) + 1);
+    loudLevelSlider.max = "0";
     changeValue(quietLevelSlider, "dynamicAudioQuietLevel");
     changeValue(loudLevelSlider, "dynamicAudioLoudLevel");
 }
@@ -239,8 +241,8 @@ function saveDynamicAudioSettings() {
         IsEnabled: enabled.checked,
         LoudGameMusicPercent: Number(loudSlider.value),
         QuietGameMusicPercent: Number(quietSlider.value),
-        QuietGameLevelPercent: Number(quietLevelSlider.value),
-        LoudGameLevelPercent: Number(loudLevelSlider.value)
+        QuietGameLevelDbfs: Number(quietLevelSlider.value),
+        LoudGameLevelDbfs: Number(loudLevelSlider.value)
     };
     api.setDynamicAudioSettings(dynamicAudioSettings);
 }

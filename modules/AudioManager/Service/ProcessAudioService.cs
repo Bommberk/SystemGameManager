@@ -59,34 +59,6 @@ public sealed class ProcessAudioService
         return highestPeak;
     }
 
-    public string GetAudioSessionDiagnostics()
-    {
-        var sessionDetails = new List<string>();
-
-        ForEachAudioSession(session =>
-        {
-            uint sessionProcessId = session.GetProcessID;
-            string? processName = systemAudioService.GetProcessName(sessionProcessId);
-            bool isRelevantProcess = sessionProcessId == (uint)processId
-                || string.Equals(processName, DEFAULT_MUSIC_APP_NAME, StringComparison.OrdinalIgnoreCase)
-                || processName?.Contains("GTA", StringComparison.OrdinalIgnoreCase) == true;
-            if (!isRelevantProcess)
-            {
-                return;
-            }
-
-            float peak = session.AudioMeterInformation.MasterPeakValue;
-            float volumePercent = session.SimpleAudioVolume.Volume * 100f;
-            sessionDetails.Add(
-                $"{processName ?? "Unknown"} PID={sessionProcessId}, state={session.State}, "
-                + $"volume={volumePercent:F0}%, peak={peak * 100f:F1}%");
-        });
-
-        return sessionDetails.Count == 0
-            ? "no matching GTA/Spotify sessions"
-            : string.Join(" | ", sessionDetails);
-    }
-
     public bool SetVolumePercent(int volumePercent)
     {
         if (volumePercent is < 0 or > 100)

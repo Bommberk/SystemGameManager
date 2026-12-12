@@ -359,8 +359,8 @@ public static class WebApiHandler
             if (settingsRequest?.IsEnabled is null
                 || settingsRequest.LoudGameMusicPercent is null
                 || settingsRequest.QuietGameMusicPercent is null
-                || settingsRequest.QuietGameLevelPercent is null
-                || settingsRequest.LoudGameLevelPercent is null)
+                || settingsRequest.QuietGameLevelDbfs is null
+                || settingsRequest.LoudGameLevelDbfs is null)
             {
                 throw new InvalidDataException("Dynamic audio settings are incomplete.");
             }
@@ -369,8 +369,8 @@ public static class WebApiHandler
                 settingsRequest.IsEnabled.Value,
                 settingsRequest.LoudGameMusicPercent.Value,
                 settingsRequest.QuietGameMusicPercent.Value,
-                settingsRequest.QuietGameLevelPercent.Value,
-                settingsRequest.LoudGameLevelPercent.Value);
+                settingsRequest.QuietGameLevelDbfs.Value,
+                settingsRequest.LoudGameLevelDbfs.Value);
 
             onDynamicAudioSettingsUpdated?.Invoke(settings);
         }
@@ -741,7 +741,7 @@ public static class WebApiHandler
         public bool? IsEnabled { get; set; }
         public int? LoudGameMusicPercent { get; set; }
         public int? QuietGameMusicPercent { get; set; }
-        public int? QuietGameLevelPercent { get; set; }
-        public int? LoudGameLevelPercent { get; set; }
+        public int? QuietGameLevelDbfs { get; set; }
+        public int? LoudGameLevelDbfs { get; set; }
     }
 }
