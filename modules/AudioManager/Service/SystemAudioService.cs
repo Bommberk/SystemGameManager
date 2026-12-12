@@ -38,11 +38,12 @@ public class SystemAudioService
         eCommunications = 2
     }
 
-    public void SetMusicAudio(string musicAppName, int musicVolumePercent)
+    public bool SetMusicAudio(string musicAppName, int musicVolumePercent)
     {
         using var enumerator = new MMDeviceEnumerator();
         var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
         var logged = false;
+        var foundSession = false;
 
         foreach (var device in devices)
         {
@@ -56,9 +57,12 @@ public class SystemAudioService
                     if (!logged) mlog("Setze Musiklautstärke auf " + musicVolumePercent + "%");
                     logged = true;
                     session.SimpleAudioVolume.Volume = musicVolumePercent / 100f;
+                    foundSession = true;
                 }
             }
         }
+
+        return foundSession;
     }
 
     public void SetGameAudio(string gameName, int gameVolumePercent)

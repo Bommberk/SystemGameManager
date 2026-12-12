@@ -146,7 +146,7 @@ class SpeechDetectionService : IDisposable
     private void DrainResampledAudioIntoPendingSamples()
     {
         int samplesRead;
-        while ((samplesRead = resampledMonoProvider!.Read(scratchBuffer, 0, scratchBuffer.Length)) > 0)
+        while ((samplesRead = resampledMonoProvider!.Read(scratchBuffer.AsSpan())) > 0)
         {
             for (int i = 0; i < samplesRead; i++)
             {
@@ -229,18 +229,23 @@ class SpeechDetectionService : IDisposable
 
         public int Read(float[] buffer, int offset, int count)
         {
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public int Read(Span<float> buffer)
+        {
             if (channels == 1)
             {
-                return source.Read(buffer, offset, count);
+                return source.Read(buffer);
             }
 
-            int sourceSamplesRequired = count * channels;
+            int sourceSamplesRequired = buffer.Length * channels;
             if (sourceBuffer == null || sourceBuffer.Length < sourceSamplesRequired)
             {
                 sourceBuffer = new float[sourceSamplesRequired];
             }
 
-            int sourceSamplesRead = source.Read(sourceBuffer, 0, sourceSamplesRequired);
+            int sourceSamplesRead = source.Read(sourceBuffer.AsSpan(0, sourceSamplesRequired));
             int framesRead = sourceSamplesRead / channels;
             for (int frame = 0; frame < framesRead; frame++)
             {
@@ -251,7 +256,7 @@ class SpeechDetectionService : IDisposable
                     sum += sourceBuffer[baseIndex + channel];
                 }
 
-                buffer[offset + frame] = sum / channels;
+                buffer[frame] = sum / channels;
             }
 
             return framesRead;
