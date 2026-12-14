@@ -38,11 +38,6 @@ public class GetGameProcess
         }
 
         Game? gameProcess = TryGetForegroundGame(Game.InstalledGames, out runningProcessId);
-        // Prozess in db speichern
-        if (gameProcess is not null)
-        {
-            Game.UpdateGame(gameProcess);
-        }
         return gameProcess;
     }
 

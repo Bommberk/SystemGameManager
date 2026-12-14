@@ -45,7 +45,7 @@ public class Game
     public static void SaveGames(Game[]? games = null)
     {
         var databaseController = new DatabaseController();
-        databaseController.GetDatabaseService().RecordManager(games ?? InstalledGames, removeMissing: false);
+        databaseController.GetDatabaseService().RecordManager(games ?? InstalledGames);
     }
     public static void UpdateMultibleGames(Game[] games)
     {
@@ -72,14 +72,6 @@ public class Game
         }
     }
     public static Game[] GetGames()
-    {
-        var installedPaths = new HashSet<string>(
-            (InstalledGames ?? Array.Empty<Game>()).Select(game => game.InstallFolderPath),
-            StringComparer.OrdinalIgnoreCase);
-        return GetSavedGames().Where(game => installedPaths.Contains(game.InstallFolderPath)).ToArray();
-    }
-
-    public static Game[] GetSavedGames()
     {
         var databaseController = new DatabaseController();
         var games = databaseController.GetDatabaseService().GetTableRecords<Game>(TABLE_NAME);

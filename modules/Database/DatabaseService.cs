@@ -20,7 +20,7 @@ class DatabaseService
         RecordManager(record);
     }
 
-    public void RecordManager(object? record, bool removeMissing = true)
+    public void RecordManager(object? record)
     {
         if (record is null) return;
 
@@ -68,7 +68,7 @@ class DatabaseService
             }
         }
 
-        foreach (var dbKey in existingRecords.Keys.Where(dbKey => removeMissing && !incomingKeys.Contains(dbKey)))
+        foreach (var dbKey in existingRecords.Keys.Where(dbKey => !incomingKeys.Contains(dbKey)))
         {
             currentRecord = null;
             currentRecordProperties = properties;
