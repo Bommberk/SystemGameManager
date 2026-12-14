@@ -20,6 +20,7 @@ async function loadPage(page)
     document.querySelector("#"+sidebarButton)?.classList.add("active");
     handleGames();
     handleLaunchers();
+    handleAudioDevices(audioDevices);
     handleUserSettings(userSettings);
     handleDynamicAudioSettings(dynamicAudioSettings);
     window.currentPage = page;

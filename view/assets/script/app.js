@@ -27,13 +27,15 @@ function handleAudioDevices(devices)
     audioDevices = devices;
     const audioDeviceSelection = document.getElementById("audioOutputDevice");
     if (!audioDeviceSelection) return;
-    // audioDeviceSelection.innerHTML = "";
+    const selectedDevice = audioDeviceSelection.value;
+    audioDeviceSelection.querySelectorAll("option:not(:first-child)").forEach(option => option.remove());
     devices.forEach(device => {
         const option = document.createElement("option");
         option.value = device;
         option.textContent = device;
         audioDeviceSelection.appendChild(option);
     });
+    audioDeviceSelection.value = devices.includes(selectedDevice) ? selectedDevice : "";
 }
 function createLauncherList()
 {
