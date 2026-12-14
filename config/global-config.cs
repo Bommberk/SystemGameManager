@@ -6,8 +6,8 @@ using System.IO;
 public class AppConfig
 {
     public string AppName { get; set; } = "SystemGameManager";
-    public string Version { get; set; } = "0.12.1";
-    public string State { get; set; } = "dev";
+    public string Version { get; set; } = "0.12.2";
+    public string State { get; set; } = "beta.1";
     public string Environment { get; set; } = "production";
     public string RepositoryUrl { get; set; } = "https://github.com/Bommberk/SystemGameManager";
     public string Author { get; set; } = "Krassheiten";
