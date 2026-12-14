@@ -42,10 +42,10 @@ public class Game
         // databaseController.ShowTable(TABLE_NAME);
     }
 
-    public static void SaveGames()
+    public static void SaveGames(Game[]? games = null)
     {
         var databaseController = new DatabaseController();
-        databaseController.GetDatabaseService().RecordManager(InstalledGames);
+        databaseController.GetDatabaseService().RecordManager(games ?? InstalledGames);
     }
     public static void UpdateMultibleGames(Game[] games)
     {

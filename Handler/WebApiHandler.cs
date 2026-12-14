@@ -9,6 +9,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using SystemGameManager.AudioManager.Entity;
 using SystemGameManager.Games.Entity;
+using SystemGameManager.Games.Controller;
 using SystemGameManager.Games.Service;
 using SystemGameManager.AudioManager.Service;
 using SystemGameManager.PluginManager;
@@ -17,6 +18,7 @@ using SystemGameManager.User.Service;
 public static class WebApiHandler
 {
     private static PluginManager? pluginManager;
+    private static readonly SemaphoreSlim gameOperationLock = new(1, 1);
     private static readonly object pluginUiSubscriptionLock = new();
     private static readonly Dictionary<string, PluginUiSubscription> pluginUiSubscriptions = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object pluginVirtualHostLock = new();
@@ -40,47 +42,64 @@ public static class WebApiHandler
             if (request == null)
                 return;
 
-            if (string.Equals(request.Action, "frontendError", StringComparison.Ordinal))
+            bool isGameOperation = request.Action is "scanGames" or "getGames" or "getLaunchers" or "setGames" or "changeGameImage"
+                or "removeGameImage" or "findGameImageOnPc" or "removeGameFromView";
+            if (isGameOperation)
+                await gameOperationLock.WaitAsync();
+
+            try
             {
-                LogFrontendError(request);
+                if (string.Equals(request.Action, "frontendError", StringComparison.Ordinal))
+                {
+                    LogFrontendError(request);
+                }
+                else if (request.Action == "pluginMessage")
+                {
+                    await HandlePluginMessage(request, web);
+                }
+                else if (request.Action.StartsWith("get"))
+                {
+                    await getMethod(request, web);
+                }
+                else if (request.Action.StartsWith("set"))
+                {
+                    await setMethod(request, onUserSettingsUpdated, onDynamicAudioSettingsUpdated);
+                }else
+                {
+                    if(request.Action == "changeGameImage")
+                    {
+                        await ChangeGameImage(request, web);
+                    }
+                    else if (request.Action == "scanGames")
+                    {
+                        await ScanGames(web);
+                    }
+                    else if (request.Action == "removeGameImage")
+                    {
+                        await RemoveGameImage(request, web);
+                    }
+                    else if (request.Action == "findGameImageOnPc")
+                    {
+                        await FindGameImageOnPc(request, web);
+                    }
+                    else if (request.Action == "openInstallFolder")
+                    {
+                        OpenInstallFolder(request);
+                    }
+                    else if(request.Action == "removeGameFromView")
+                    {
+                        await RemoveGameFromView(request);
+                    }
+                    else
+                    {
+                        MessageBox.Show($"Unknown action: {request.Action}");
+                    }
+                }
             }
-            else if (request.Action == "pluginMessage")
+            finally
             {
-                await HandlePluginMessage(request, web);
-            }
-            else if (request.Action.StartsWith("get"))
-            {
-                await getMethod(request, web);
-            }
-            else if (request.Action.StartsWith("set"))
-            {
-                await setMethod(request, onUserSettingsUpdated, onDynamicAudioSettingsUpdated);
-            }else
-            {
-                if(request.Action == "changeGameImage")
-                {
-                    await ChangeGameImage(request, web);
-                }
-                else if (request.Action == "removeGameImage")
-                {
-                    await RemoveGameImage(request, web);
-                }
-                else if (request.Action == "findGameImageOnPc")
-                {
-                    await FindGameImageOnPc(request, web);
-                }
-                else if (request.Action == "openInstallFolder")
-                {
-                    OpenInstallFolder(request);
-                }
-                else if(request.Action == "removeGameFromView")
-                {
-                    await RemoveGameFromView(request);
-                }
-                else
-                {
-                    MessageBox.Show($"Unknown action: {request.Action}");
-                }
+                if (isGameOperation)
+                    gameOperationLock.Release();
             }
         };
     }
@@ -172,6 +191,21 @@ public static class WebApiHandler
     private static async Task GetGames(WebView2 web)
     {
         await Send(web, "getGames", Game.GetGames());
+    }
+
+    private static async Task ScanGames(WebView2 web)
+    {
+        bool success = false;
+        try
+        {
+            await Task.Run(() => new GameInfoController());
+            success = true;
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Log(ex, ErrorSeverity.Error);
+        }
+        await Send(web, "scanGames", new { success });
     }
     private static async Task GetLaunchers(WebView2 web)
     {
