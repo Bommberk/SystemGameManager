@@ -6,6 +6,41 @@ loadPage("gamemanager");
 // ******** GameManager ******** //
 // ***************************** //
 // Handle C# Responses
+function setGameScanInProgress(inProgress)
+{
+    const button = document.getElementById("scanGamesButton");
+    if (button) button.disabled = inProgress;
+    const status = document.getElementById("scanGamesStatus");
+    if (status) status.textContent = inProgress ? "Suche läuft…" : "";
+    document.getElementById("sidebar").inert = inProgress;
+    document.querySelectorAll(".gamemanager > section:not(.head)").forEach(section => {
+        section.inert = inProgress;
+    });
+}
+
+function scanGames()
+{
+    const button = document.getElementById("scanGamesButton");
+    if (!button || button.disabled) return;
+    setGameScanInProgress(true);
+    try {
+        api.scanGames();
+    } catch (error) {
+        console.error("Could not start game scan:", error);
+        handleGameScanResult(false);
+    }
+}
+
+function handleGameScanResult(success)
+{
+    if (success) {
+        window.location.reload();
+        return;
+    }
+    setGameScanInProgress(false);
+    alert("Die Suche nach Spielen und Launchern ist fehlgeschlagen. Bitte erneut versuchen.");
+}
+
 function handleGames()
 {
     const gameAmount = document.getElementById("gameAmount");

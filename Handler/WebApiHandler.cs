@@ -9,6 +9,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using SystemGameManager.AudioManager.Entity;
 using SystemGameManager.Games.Entity;
+using SystemGameManager.Games.Controller;
 using SystemGameManager.Games.Service;
 using SystemGameManager.AudioManager.Service;
 using SystemGameManager.PluginManager;
@@ -17,6 +18,7 @@ using SystemGameManager.User.Service;
 public static class WebApiHandler
 {
     private static PluginManager? pluginManager;
+    private static int gameScanInProgress;
     private static readonly object pluginUiSubscriptionLock = new();
     private static readonly Dictionary<string, PluginUiSubscription> pluginUiSubscriptions = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object pluginVirtualHostLock = new();
@@ -60,6 +62,10 @@ public static class WebApiHandler
                 if(request.Action == "changeGameImage")
                 {
                     await ChangeGameImage(request, web);
+                }
+                else if (request.Action == "scanGames")
+                {
+                    await ScanGames(web);
                 }
                 else if (request.Action == "removeGameImage")
                 {
@@ -172,6 +178,32 @@ public static class WebApiHandler
     private static async Task GetGames(WebView2 web)
     {
         await Send(web, "getGames", Game.GetGames());
+    }
+
+    private static async Task ScanGames(WebView2 web)
+    {
+        if (Interlocked.CompareExchange(ref gameScanInProgress, 1, 0) != 0)
+        {
+            await Send(web, "scanGames", new { success = false });
+            return;
+        }
+
+        bool success = false;
+        try
+        {
+            await Task.Run(() => new GameInfoController());
+            success = true;
+        }
+        catch (Exception ex)
+        {
+            ErrorHandler.Log(ex, ErrorSeverity.Error);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref gameScanInProgress, 0);
+        }
+
+        await Send(web, "scanGames", new { success });
     }
     private static async Task GetLaunchers(WebView2 web)
     {

@@ -19,10 +19,10 @@ class GameService
                                        .DistinctBy(game => game.InstallFolderPath, StringComparer.OrdinalIgnoreCase)
                                        .ToArray();
                                        
+        ApplySavedSettings(allGames);
+        SetGamesImage(allGames);
+        Game.SaveGames(allGames);
         Game.InstalledGames = allGames;
-        ApplySavedSettings();
-        SetGamesImage();
-        Game.SaveGames();
     }
 
     private IEnumerable<Game> GetGamesWithGameFolder()
@@ -243,11 +243,11 @@ class GameService
         return fallbackName;
     }
 
-    private static void SetGamesImage()
+    private static void SetGamesImage(Game[] games)
     {
         var steamGridDBService = new SteamGridDBService();
 
-        foreach (Game game in Game.InstalledGames ?? Array.Empty<Game>())
+        foreach (Game game in games)
         {
             if (IsWebUrl(game.GameImage) || (!string.IsNullOrEmpty(game.GameImage) && File.Exists(game.GameImage)))
                 continue;
@@ -320,13 +320,13 @@ class GameService
     /// Liest die Spieleinstellungen aus der Datenbank und übernimmt die benutzerdefinierten
     /// Werte für Musiklautstärke, Spiellautstärke und Audioausgabegerät in die aktuellen Spieldaten.
     /// </summary>
-    private static void ApplySavedSettings()
+    private static void ApplySavedSettings(Game[] games)
     {
         var gamesInDb = Game.GetGames();
         foreach(var gameInDb in gamesInDb ?? [])
         {
-            var game = Game.InstalledGames?
-                .FirstOrDefault(g => g.InstallFolderPath == gameInDb.InstallFolderPath);
+            var game = games.FirstOrDefault(g =>
+                string.Equals(g.InstallFolderPath, gameInDb.InstallFolderPath, StringComparison.OrdinalIgnoreCase));
             if (game == null)
                 continue;
 

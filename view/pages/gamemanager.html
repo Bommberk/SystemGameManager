@@ -5,7 +5,12 @@
         <img id="gameManagerImage" src="../assets/images/logos/sysgamemanager_logo.png" alt="Game Manager" class="game-manager-image">
         <div class="content">
             <h2 class="section-title">Game Manager</h2>
-            <p><span id="gameAmount">0</span> Spiele - <span id="launcherAmount">0</span> Launcher</p>
+            <p><span id="gameAmount">0</span> Spiele - <span id="launcherAmount">0</span> Launcher
+                <button type="button" id="scanGamesButton" class="scan-games-button" onclick="scanGames()" title="Spiele und Launcher erneut suchen" aria-label="Spiele und Launcher erneut suchen">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8m0-5v5h5m-5 5a8 8 0 0 0 14 5l2-2m0 5v-5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <span id="scanGamesStatus" role="status"></span>
+            </p>
             <p>Launcher, Spiele und schnelle Aktionen auf einen Blick.</p>
         </div>
     </section>

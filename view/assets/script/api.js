@@ -41,6 +41,11 @@ const api = {
             action: "getLaunchers"
         });
     },
+    scanGames() {
+        window.chrome.webview.postMessage({
+            action: "scanGames"
+        });
+    },
     getAudioDevices() {
         window.chrome.webview.postMessage({
             action: "getAudioDevices"
@@ -130,6 +135,9 @@ window.apiResponse = function (response) {
             case "getLaunchers":
                 launchers = response.data;
                 handleLaunchers();
+                break;
+            case "scanGames":
+                handleGameScanResult(response.data.success);
                 break;
             case "getAudioDevices":
                 handleAudioDevices(response.data);
