@@ -1,8 +1,8 @@
-# System & Game Manager – Changelog
+# System & Game Manager – Changelog (v0.12.2)
 
-### 🔧 Infrastructure & Automation
-- **Dependency Updates:** Initialized `.github/dependabot.yml` to automate weekly version updates for NuGet packages and GitHub Actions, reducing manual maintenance overhead.
+### 🚀 Release Channel Update
+- **Version State:** Shifted project state from `beta` to `dev`.
+- **Deployment Channels:** Updated GitHub Actions workflow to publish prerelease builds under the **"beta"** channel instead of "prerelease".
 
-### 📦 Release Asset Management
-- **Asset Reordering:** Adjusted the loading order of release assets (Installer > Portable > Delta > Full) in `assets.win.json`.
-- **Delta Update Rotation:** Corrected the SHA1/SHA256 checksums and sizes for beta package `0.12.2-beta.1` within `releases/releases.win.json`, ensuring integrity checks align with the latest build artifacts.
+### ⚙️ Configuration Changes
+- **Environment Tuning:** Adjusted `global-config.cs` to reflect current development status, ensuring accurate environment labeling in build outputs.

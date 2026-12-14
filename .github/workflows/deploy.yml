@@ -80,7 +80,7 @@ jobs:
             --jq '.isPrerelease')
 
           if [ "$IS_PRERELEASE" = "true" ]; then
-            CHANNEL="prerelease"
+            CHANNEL="beta"
             MANIFEST_CHANNEL="beta"
           else
             CHANNEL="stable"
