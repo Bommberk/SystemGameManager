@@ -1,4 +1,8 @@
-# System & Game Manager – Changelog
+# System & Game Manager – Changelog (v0.12.2)
 
-### 🎨 UI Layout Adjustments
-- **Game Selection Panel:** Restricted the maximum height of the game selection sidebar in `gamemanager.css` to `550px`. This change prevents excessive vertical scrolling and improves the overall visual balance of the main layout.
+### 🚀 Release Channel Update
+- **Version State:** Shifted project state from `beta` to `dev`.
+- **Deployment Channels:** Updated GitHub Actions workflow to publish prerelease builds under the **"beta"** channel instead of "prerelease".
+
+### ⚙️ Configuration Changes
+- **Environment Tuning:** Adjusted `global-config.cs` to reflect current development status, ensuring accurate environment labeling in build outputs.
