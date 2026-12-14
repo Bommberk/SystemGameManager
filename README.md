@@ -9,6 +9,7 @@ System & Game Manager is a Windows desktop app for managing installed games, gam
 - Uses Windows registry entries, known launcher paths, and Steam library folders to locate installed games.
 - Combines duplicate game entries by installation path.
 - Use the refresh icon next to the game and launcher counts to scan again; the interface reloads when the scan finishes.
+- Settings for games on temporarily unavailable drives are retained and restored when the games are detected again.
 
 ### 2) Manage the game library
 - Browse, search, filter, select, and hide games.

@@ -322,7 +322,7 @@ class GameService
     /// </summary>
     private static void ApplySavedSettings(Game[] games)
     {
-        var gamesInDb = Game.GetGames();
+        var gamesInDb = Game.GetSavedGames();
         foreach(var gameInDb in gamesInDb ?? [])
         {
             var game = games.FirstOrDefault(g =>
