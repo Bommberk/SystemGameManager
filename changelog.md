@@ -2,30 +2,45 @@
 
 **Veröffentlichungsdatum:** 8. Dezember 2026
 
-Mit Version 1.0.0 wird das Release-Label des Systems von **dev** auf **production** angehoben und die Benutzeroberfläche leicht optimiert. Diese Version stellt einen großen Meilenstein dar, der den Übergang in die produktive Nutzung vorbereitet.
+Mit Version 1.0.0 wird das *System Game Manager* offiziell aus dem Beta-Stadium herausgenommen und in die produktive Nutzung überführt. Dieser Meilenstein markiert den Übergang von der Entwicklung zur stabilen Produktion. Die Anwendung wurde dabei um eine flexible Versionsbeschriftung für nicht-stabile Umgebungen erweitert und optisch für einen sauberen Lesefluss optimiert.
 
 ## Highlights
 
-### Änderung des Veröffentlichungsstatus
+### Offizieller Produktionsstart
 
-Das System wurde offiziell aus dem Beta-Stadium herausgenommen. Die Konfiguration weist nun den Status "production" an, was auf eine Stabilität und Reife hinweist, die für den produktiven Einsatz vorgesehen ist.
+Das System ist nun voll einsatzbereit für die produktive Nutzung. Der interne Status wurde auf `production` angehoben, was die Stabilität und Reife der Anwendung unterstreicht.
 
-## Verbesserungen
+Ab diesem Release werden nicht-stabile Umgebungen (z. B. Entwicklertest-Instanzen) mit einem entsprechenden Kennzeichen im Fenstertitel angezeigt, damit Anwender den Status der Konfiguration sofort erkennen.
 
-### Benutzeroberfläche
-- **Schriftausrichtung der Überschriften:** Der Einzug (Indentation) des Textes unter den Abschnittsüberschriften wurde entfernt. Durch diese Anpassung stehen die Überschriften nun am linken Rand und sind besser lesbar.
+### Verbesserte Benutzeroberfläche
+
+Die optische Gestaltung der Abschnitte wurde verfeinert. Durch das Entfernen des zusätzlichen Einzugs (Indentation) unter die Überschriften stehen diese nun direkt am linken Rand. Dadurch entsteht eine straffere, besser lesbare Struktur, insbesondere in Listen oder detaillierten Konfigurationsübersichten.
+
+## Neue Funktionen
+
+### Intelligenter Fenstertitel
+
+Der Titel des Hauptfensters adaptiert sich jetzt dynamisch an den Zustand der Installation:
+*   **Standard (Stable):** Zeigt nur die Versionsnummer an.
+*   **Entwicklungs-Builds:** Fügt automatisch ein "beta.N" an, wobei N die aktuelle Beta-Version ist.
+*   **Andere Umgebungen:** Fügt den aktuellen Systemstatus (z. B. "dev") nach dem Versionstool an, sofern dieser von "stable" abweicht.
+
+Diese Funktion hilft Anwendern sofort zu erkennen, ob sie mit einer stabilen Produktversion oder einem experimentellen Build arbeiten.
 
 ## Technische Änderungen
 
-- **Konfigurationsdateien:** In `config/global-config.cs` wurde der Wert für den Systemstatus von `beta.1` auf `dev` (im aktuellen Diff-Status) angepasst, bevor das Endprodukt in `production` finalisiert wird. *Hinweis: Der Code-Entwurf zeigt einen Übergang zu 'dev', während die Metadaten den Status 'production' für das Release definieren. Dies deutet auf eine finale Prüfung hin.*
-- **Stil-Angaben:** Die CSS-DeklARATION der Sektionsüberschriften wurde angepasst, um einen sauberen linken Rand ohne zusätzlichen Einzug zu gewährleisten.
+### Anpassung der Konfiguration
 
----
+Das Internalkonfigurationsmodell wurde überarbeitet, um den Übergang in das Produktionsumfeld sauber abzubilden:
+*   Das Feld `State` definiert nun explizit den aktuellen Betriebsmodus (`production`, `dev`, etc.).
+*   Um eine präzise Versionierung von Beta-Kanälen zu ermöglichen, wurde ein neues Attribut `BetaVersion` hinzugefügt.
+
+### Stil-Anpassungen im Frontend
+
+Die CSS-Spezifitäten für die Überschriften in der Benutzeroberfläche wurden aktualisiert (Class-Name angepasst und Einzug entfernt), um das neu gestaltete Layout zu unterstützen.
 
 ## Geschlossene Tickets in Version 1.0.0
 
-*(Keine geschlossenen Issues für dieses Release bereitgestellt.)*
+*(In dieser Release-Version gab es keine geschlossenen Issue-Tickets, die eine separate Erwähnung erfordern.)*
 
-## Gemergte Pull Requests
-
-*(Keine spezifischen Pull-Requests mit öffentlichem Mehrwert sind in dieser Zusammenfassung enthalten.)*
+---

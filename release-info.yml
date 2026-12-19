@@ -11,7 +11,9 @@ additional-information:
 github:
     repository: https://github.com/Bommberk/SystemGameManager
     issues: https://github.com/Bommberk/SystemGameManager/issues
-    closed_issues: []
+    closed_issues: [
+        "#115 bug fix headline"
+    ]
     merged_pull_requests: []
     contributors: []
 
