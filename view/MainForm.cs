@@ -55,8 +55,6 @@ public partial class MainForm : Form
         };
 
         Text = "System Game Manager v" + GlobalConfig.Settings.AppConfig.Version;
-        if(!string.IsNullOrWhiteSpace(GlobalConfig.Settings.AppConfig.BetaVersion))
-            Text += " beta." + GlobalConfig.Settings.AppConfig.BetaVersion;
         if(!GlobalConfig.Settings.AppConfig.State.Equals("stable", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(GlobalConfig.Settings.AppConfig.State))
             Text += " - " + GlobalConfig.Settings.AppConfig.State;
         RestoreWindowSettings(userSettings);
