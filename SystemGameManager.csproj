@@ -21,7 +21,7 @@
     <PackageReference Include="NAudio" Version="3.3.0" />
     <PackageReference Include="Svg" Version="3.4.8" />
     <PackageReference Include="System.Management" Version="10.0.5" />
-    <PackageReference Include="Velopack" Version="0.0.1298" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   
   <ItemGroup>
