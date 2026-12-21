@@ -14,7 +14,7 @@ Ab diesem Release werden nicht-stabile Umgebungen (z. B. Entwicklertest-Instanze
 
 ### Verbesserte Benutzeroberfläche
 
-Die optische Gestaltung der Abschnitte wurde verfeinert. Durch das Entfernen des zusätzlichen Einzugs (Indentation) unter die Überschriften stehen diese nun direkt am linken Rand. Dadurch entsteht eine straffere, besser lesbare Struktur, insbesondere in Listen oder detaillierten Konfigurationsübersichten.
+Die optische Gestaltung der Abschnitte wurde verfeinert. Durch das Entfernen des zusätzlichen Einzugs unter die Überschriften stehen diese nun direkt am linken Rand. Dadurch entsteht eine straffere, besser lesbare Struktur, insbesondere in Listen oder detaillierten Konfigurationsübersichten.
 
 ## Neue Funktionen
 
@@ -22,8 +22,8 @@ Die optische Gestaltung der Abschnitte wurde verfeinert. Durch das Entfernen des
 
 Der Titel des Hauptfensters adaptiert sich jetzt dynamisch an den Zustand der Installation:
 *   **Standard (Stable):** Zeigt nur die Versionsnummer an.
-*   **Entwicklungs-Builds:** Fügt automatisch ein "beta.N" an, wobei N die aktuelle Beta-Version ist.
-*   **Andere Umgebungen:** Fügt den aktuellen Systemstatus (z. B. "dev") nach dem Versionstool an, sofern dieser von "stable" abweicht.
+*   **Entwicklungs-Builds:** Fügt automatisch ein "beta.N" hinzu, wobei N die aktuelle Beta-Version ist.
+*   **Andere Umgebungen:** Fügt den aktuellen Systemstatus (z. B. "dev") nach dem Versionstool hinzu, sofern dieser von "stable" abweicht.
 
 Diese Funktion hilft Anwendern sofort zu erkennen, ob sie mit einer stabilen Produktversion oder einem experimentellen Build arbeiten.
 
@@ -37,10 +37,14 @@ Das Internalkonfigurationsmodell wurde überarbeitet, um den Übergang in das Pr
 
 ### Stil-Anpassungen im Frontend
 
-Die CSS-Spezifitäten für die Überschriften in der Benutzeroberfläche wurden aktualisiert (Class-Name angepasst und Einzug entfernt), um das neu gestaltete Layout zu unterstützen.
+Die CSS-Spezifitäten für die Überschriften in der Benutzeroberfläche wurden aktualisiert (Klassenname angepasst und Einzug entfernt), um das neu gestaltete Layout zu unterstützen.
+
+## Fehlerbehebungen
+
+*(Es liegen keine spezifischen Fehlerbehebungen mit direktem Anwenderbezug für dieses Release vor.)*
+
+---
 
 ## Geschlossene Tickets in Version 1.0.0
 
-*(In dieser Release-Version gab es keine geschlossenen Issue-Tickets, die eine separate Erwähnung erfordern.)*
-
----
+- [#115](https://github.com/Bommberk/SystemGameManager/issues/115) bug fix headline
