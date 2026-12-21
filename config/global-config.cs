@@ -8,7 +8,7 @@ public class AppConfig
     public string AppName { get; set; } = "SystemGameManager";
     public string Version { get; set; } = "1.0.0";
     public string BetaVersion { get; set; } = "2";
-    public string State { get; set; } = "dev";
+    public string State { get; set; } = "beta.2";
     public string Environment { get; set; } = "production";
     public string RepositoryUrl { get; set; } = "https://github.com/Bommberk/SystemGameManager";
     public string Author { get; set; } = "Krassheiten";
