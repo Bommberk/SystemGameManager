@@ -63,7 +63,7 @@ class SpeechDetectionService : IDisposable
 
     /// <summary>
     /// Verarbeitet einen neuen Block aufgenommener Audiodaten, z.B. direkt aus einem
-    /// WasapiCapture.DataAvailable Event. Aktualisiert dabei fortlaufend IsCurrentlySpeech.
+    /// WasapiRecorder.DataAvailable Event. Aktualisiert dabei fortlaufend IsCurrentlySpeech.
     /// </summary>
     public void ProcessAudio(byte[] buffer, int bytesRecorded, WaveFormat sourceFormat)
     {

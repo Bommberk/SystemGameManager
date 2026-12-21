@@ -42,23 +42,27 @@ class AudioManagerService
         return false;
     }
 
-    public WasapiLoopbackCapture CreateSystemLoopbackCapture()
+    public WasapiRecorder CreateSystemLoopbackCapture()
     {
         MMDeviceEnumerator enumerator = new MMDeviceEnumerator();
         MMDevice device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-        return new WasapiLoopbackCapture(device);
+        return new WasapiRecorderBuilder()
+            .WithDevice(device)
+            .WithLoopbackCapture()
+            .Build();
     }
 
-    public void SaveWavAudioFileFromCapture(WasapiCapture capture, string filePath)
+    public void SaveWavAudioFileFromCapture(WasapiRecorder capture, string filePath)
     {
         if(capture == null)
             throw new ArgumentNullException(nameof(capture));
 
         // WaveFileWriter darf erst nach RecordingStopped disposed werden, sonst wird die .wav vor dem Schreiben der Audiodaten finalisiert
         WaveFileWriter writer = new WaveFileWriter(filePath, capture.WaveFormat);
-        capture.DataAvailable += (s, e) =>
+        capture.DataAvailable += (buffer, flags, devicePosition, qpcPosition) =>
         {
-            writer.Write(e.Buffer, 0, e.BytesRecorded);
+            byte[] audioData = buffer.ToArray();
+            writer.Write(audioData, 0, audioData.Length);
         };
         capture.RecordingStopped += (s, e) =>
         {

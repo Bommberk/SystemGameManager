@@ -10,7 +10,7 @@ class AudioManagerController
 
     private readonly AudioManagerService audioManagerService = new AudioManagerService();
     private readonly SpeechDetectionService speechDetectionService = new SpeechDetectionService();
-    private WasapiCapture? activeCapture;
+    private WasapiRecorder? activeCapture;
 
     public AudioManagerController()
     {
@@ -33,9 +33,11 @@ class AudioManagerController
 
         if (isPlayingAudio && activeCapture == null)
         {
-            activeCapture = audioManagerService.CreateSystemLoopbackCapture();
-            audioManagerService.SaveWavAudioFileFromCapture(activeCapture, OUTPUT_FILE_PATH);
-            activeCapture.DataAvailable += OnCaptureDataAvailable;
+            WasapiRecorder capture = audioManagerService.CreateSystemLoopbackCapture();
+            capture.DataAvailable += (buffer, flags, devicePosition, qpcPosition) =>
+                OnCaptureDataAvailable(buffer, capture.WaveFormat);
+            activeCapture = capture;
+            audioManagerService.SaveWavAudioFileFromCapture(capture, OUTPUT_FILE_PATH);
             mlog("Capture gestartet");
         }
         else if (!isPlayingAudio && activeCapture != null)
@@ -45,12 +47,10 @@ class AudioManagerController
         }
     }
 
-    private void OnCaptureDataAvailable(object? sender, WaveInEventArgs e)
+    private void OnCaptureDataAvailable(ReadOnlySpan<byte> buffer, WaveFormat sourceFormat)
     {
-        if (sender is WasapiCapture capture)
-        {
-            speechDetectionService.ProcessAudio(e.Buffer, e.BytesRecorded, capture.WaveFormat);
-        }
+        byte[] audioData = buffer.ToArray();
+        speechDetectionService.ProcessAudio(audioData, audioData.Length, sourceFormat);
     }
 
     private void StopActiveCapture()

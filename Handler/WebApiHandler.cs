@@ -49,6 +49,7 @@ public static class WebApiHandler
 
             try
             {
+                if(request.Action != null)
                 if (string.Equals(request.Action, "frontendError", StringComparison.Ordinal))
                 {
                     LogFrontendError(request);
@@ -94,6 +95,10 @@ public static class WebApiHandler
                     {
                         MessageBox.Show($"Unknown action: {request.Action}");
                     }
+                }
+                else
+                {
+                    MessageBox.Show($"Unknown action: {request.Action}");
                 }
             }
             finally
@@ -217,7 +222,9 @@ public static class WebApiHandler
     }
     private static async Task SetGames(ApiRequest request)
     {
-        Game[] games = JsonSerializer.Deserialize<List<Game>>(request.Data?.ToString() ?? "[]").ToArray();
+        List<Game> deserializedGames = JsonSerializer.Deserialize<List<Game>>(request.Data?.ToString() ?? "[]")
+            ?? throw new JsonException("The games payload must not be null.");
+        Game[] games = deserializedGames.ToArray();
         Game.UpdateMultibleGames(games);
         // MessageBox.Show("Games were updated", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -242,7 +249,10 @@ public static class WebApiHandler
                     ErrorHandler.Handle(new Exception("No game data provided for changing image."), ErrorSeverity.Error);
                     return;
                 }
-                Game game = JsonSerializer.Deserialize<Game>(request.Data?.ToString() ?? "{}");
+                
+
+                Game game = JsonSerializer.Deserialize<Game>(request.Data?.ToString() ?? "{}")
+                    ?? throw new JsonException("The game payload must not be null.");
                 game.GameImage = path;
                 Game.UpdateGame(game);
                 await Send(web, "gameImageChanged", new { SerializedGameName = game.SerializedGameName, GameImage = game.GameImage });
@@ -366,7 +376,8 @@ public static class WebApiHandler
 
     private static async Task RemoveGameFromView(ApiRequest request)
     {
-        Game game = JsonSerializer.Deserialize<Game>(request.Data?.ToString() ?? "{}");
+        Game game = JsonSerializer.Deserialize<Game>(request.Data?.ToString() ?? "{}")
+            ?? throw new JsonException("The game payload must not be null.");
         game.IsRemovedFromView = true;
         Game.UpdateGame(game);
     }
