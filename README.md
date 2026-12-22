@@ -1,6 +1,8 @@
 # System & Game Manager
 
-System & Game Manager is a Windows desktop app for managing installed games, game launchers, audio settings, and hotkeys from a local WebView2 interface.
+System & Game Manager is a Windows desktop app for managing installed games, launchers, and game-related audio settings through a local WebView2 interface.
+
+This README describes the current source; the latest release may not include every feature yet.
 
 ## Working Features
 
@@ -18,20 +20,23 @@ System & Game Manager is a Windows desktop app for managing installed games, gam
 
 ### 3) Automate audio while gaming
 - Detects the active game from the foreground window and its process path.
-- Adjusts the configured music app volume and can switch the Windows default audio output device.
+- Adjusts Spotify's volume and can switch the Windows default audio output device according to the game's settings.
 - Restores the previous music volume and output device when the game is no longer active.
+- Optional Dynamic Audio adjusts Spotify's volume based on the active game's audio level. Configure the quiet and loud music levels and game-level thresholds in Game Manager.
 - The game-volume setting is stored, but is not yet applied by the automatic monitor.
 
-### 4) Configure hotkeys
-- Create audio modes with music/game volume, output device, description, and a key combination.
-- Use a hotkey globally or associate it with a game.
-- Capture keyboard keys and HID buttons, including macro keys reported by compatible HID devices.
+### 4) Extend the app with plugins
+- Load compatible plugins from `%LOCALAPPDATA%\SystemGameManager\Plugins`.
+- Plugins can add their own interface and respond to active-game changes.
+- The separately installed HotKeys plugin can provide audio modes and global or game-specific shortcuts; it is not built into the main app.
+- See the [plugin documentation](modules/PluginManager/README.md) for installation and development details. Plugins run with the app's permissions, so install only plugins you trust.
 
 ### 5) Set user preferences
 - Change the app theme using the existing Dark, Light, Red, Pink, and Yellow settings.
 - Enable background running and choose whether closing the window keeps the app in the system tray. Independently enable Windows startup, with an option to start in the background when background running is enabled.
 - Launching the app again opens the existing window, including when it is running in the system tray.
 - Optionally save a user name. User preferences are stored locally in the SQLite database; login and registration are not implemented.
+- Installed builds check for updates at startup.
 
 ## Preview
 
@@ -40,10 +45,12 @@ There are currently no screenshots in `assets/screenshots`. Add screenshots ther
 ## How to use (User)
 
 1. Open the [latest release](https://github.com/Bommberk/SystemGameManager/releases/latest).
-2. Download and run `setup.exe`.
+2. Download and run `SystemGameManager-win-Setup.exe`.
 3. Install and launch System & Game Manager.
-4. Review the detected library, select games, and save their audio settings.
-5. Set a theme or optional name under **Settings**. Choose whether to run in the background and whether to start with Windows independently; enable both to start in the background.
+4. Review the detected library, select games, and save their audio settings. Use Spotify for automatic music-volume control.
+5. Optionally enable Dynamic Audio in **Game Manager**, or adjust the theme and startup behavior under **Settings**.
+
+Install compatible plugins separately as described in the [plugin documentation](modules/PluginManager/README.md).
 
 ## How to use (Dev)
 
@@ -56,22 +63,24 @@ dotnet restore
 dotnet run
 ```
 
-Open `SystemGameManager.sln` in Visual Studio or VS Code, or publish a Windows build with:
+Use `git pull` inside the repository to update it. Open `SystemGameManager.slnx` or `SystemGameManager.csproj` in your editor, or publish a Windows build with:
 
 ```powershell
 dotnet publish -c Release -r win-x64 --self-contained false
 ```
 
+Debug builds skip the initial game scan; use the refresh button in Game Manager to scan. They also use a separate development database in `../Datenbank/systemgamemanager.db`.
+
 ## How it works
 
-- On startup, the app checks known registry locations and launcher folders, reads Steam library folders when available, and combines matching game paths.
-- Game and user settings are persisted in a local SQLite database. The user row has a generated UUID and optional name and theme.
+- In production, the app scans on startup: it checks known registry locations and launcher folders, reads Steam library folders when available, and combines matching game paths. A manual refresh starts another scan.
+- Game, audio, and user settings are persisted in a local SQLite database.
 - When background running and close-to-background are enabled, closing the window hides the app to its system-tray icon. Windows startup is independently registered for the current user; starting in the background also requires background running.
-- While the GUI is open, the app checks the foreground process path to recognize a configured game and applies the supported music-volume and output-device settings.
+- While the app is running, it checks the foreground process path to recognize a configured game and applies the supported Spotify-volume and output-device settings. Dynamic Audio can adjust music volume as the game's audio level changes.
 - When no configured game is active, it restores the previous music volume and output device.
-- The interface is an HTML/CSS/JavaScript app displayed in WebView2; its JavaScript API sends requests to the C# backend.
+- The interface is an HTML/CSS/JavaScript app displayed in WebView2; its JavaScript API sends requests to the C# backend. Installed plugins start with the app and can provide their own UI and event handlers.
 
-The database is normally stored at `%AppData%\SystemGameManager\systemgamemanager.db`. The schema template is in `modules/database/`.
+The production database is normally stored at `%AppData%\SystemGameManager\systemgamemanager.db`. The schema template is in `modules/Database/`.
 
 ## Coming next
 
@@ -79,15 +88,16 @@ These items are described in [programm-requirements.md](.github/programm-require
 
 ### 1) More audio management
 - Support audio settings for chat applications such as Discord and TeamSpeak.
-- Add reusable audio profiles, such as music-focused and story-focused modes, with automatic changes while gaming.
-- Expand shortcuts for switching profiles and output devices.
+- Add reusable core audio profiles, such as music-focused and story-focused modes, with automatic changes while gaming.
+- Expand shortcuts for switching profiles and output devices (the optional HotKeys plugin provides separate shortcut functionality).
 
 ### 2) System information
 - Add a view or plugin for PC and system information.
 
 ## Current limitations
 
-- Login and registration, and dedicated music profiles, are not implemented.
+- Login and registration, and dedicated core music profiles, are not implemented.
+- Automatic music-volume control currently targets Spotify.
 - Games hidden from the library cannot currently be restored through the UI.
 - The **Start** menu action is not implemented.
 - Game-volume values are stored but are not yet applied by the automatic monitor.
