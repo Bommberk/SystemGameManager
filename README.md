@@ -78,7 +78,7 @@ Debug builds skip the initial game scan; use the refresh button in Game Manager 
 - When background running and close-to-background are enabled, closing the window hides the app to its system-tray icon. Windows startup is independently registered for the current user; starting in the background also requires background running.
 - While the app is running, it checks the foreground process path to recognize a configured game and applies the supported Spotify-volume and output-device settings. Dynamic Audio can adjust music volume as the game's audio level changes.
 - When no configured game is active, it restores the previous music volume and output device.
-- The interface is an HTML/CSS/JavaScript app displayed in WebView2; its JavaScript API sends requests to the C# backend. Installed plugins start with the app and can provide their own UI and event handlers.
+- The interface is an HTML/CSS/JavaScript app displayed in WebView2; its JavaScript API sends requests to the C# backend. Enabled, compatible plugins start with the app and can provide their own UI and event handlers.
 
 The production database is normally stored at `%AppData%\SystemGameManager\systemgamemanager.db`. The schema template is in `modules/Database/`.
 
